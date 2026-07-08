@@ -297,7 +297,7 @@ function initializeInstallPrompt() {
       return;
     }
 
-    showInstallPrompt(state.installPromptEvent ? "native" : "confirm");
+    showInstallPrompt(getInitialInstallPromptMode());
   }, 0);
 }
 
@@ -313,6 +313,27 @@ function isIosLikeBrowser() {
 
 function isAndroidEdge() {
   return /android/i.test(window.navigator.userAgent || "") && /edga\//i.test(window.navigator.userAgent || "");
+}
+
+function isDesktopEdge() {
+  const userAgent = window.navigator.userAgent || "";
+  return /edg\//i.test(userAgent) && !isIosLikeBrowser() && !/android/i.test(userAgent);
+}
+
+function getInitialInstallPromptMode() {
+  if (state.installPromptEvent) {
+    return "native";
+  }
+
+  if (shouldStartWithManualInstallPrompt()) {
+    return "manual";
+  }
+
+  return "confirm";
+}
+
+function shouldStartWithManualInstallPrompt() {
+  return isIosLikeBrowser() || isAndroidEdge();
 }
 
 function shouldShowInstallPrompt() {
@@ -334,6 +355,7 @@ function showInstallPrompt(mode) {
   elements.installDialogTitle.textContent = getInstallPromptTitle(mode);
   elements.installDialogBody.textContent = getInstallPromptMessage(mode);
   elements.installSteps.hidden = !isManual;
+  renderInstallSteps(isManual ? getManualInstallSteps() : []);
   elements.installPrimaryButton.textContent = getInstallPromptPrimaryText(mode);
   elements.installSecondaryButton.textContent = isWaiting ? "取消" : "暂不";
   elements.installPrimaryButton.classList.toggle("is-wide", isManual);
@@ -391,10 +413,54 @@ function getManualInstallMessage() {
   }
 
   if (isAndroidEdge()) {
-    return "Edge 安卓版可能不会稳定弹出系统安装框。请点浏览器菜单，选择“添加到手机”或“添加到主屏幕”。";
+    return "Edge 安卓版可能不会稳定弹出系统安装框。请通过浏览器菜单添加；如果只出现“创建快捷方式”，确认后也会在桌面生成入口。";
+  }
+
+  if (isDesktopEdge()) {
+    return "Edge 桌面版可通过地址栏右侧的应用图标安装；如果没有看到图标，请在浏览器菜单里选择“应用”并安装此站点。";
   }
 
   return "如果浏览器没有弹出安装确认，请在地址栏或浏览器菜单里选择“安装应用”或“添加到桌面”。";
+}
+
+function getManualInstallSteps() {
+  if (isIosLikeBrowser()) {
+    return [
+      "打开浏览器分享菜单。",
+      "选择“添加到主屏幕”。",
+      "确认名称后点击“添加”。",
+    ];
+  }
+
+  if (isAndroidEdge()) {
+    return [
+      "点击 Edge 浏览器菜单按钮。",
+      "选择“添加到手机”或“添加到主屏幕”。",
+      "如果出现“创建快捷方式”，确认后会在桌面生成入口。",
+    ];
+  }
+
+  if (isDesktopEdge()) {
+    return [
+      "点击地址栏右侧的应用图标，或打开 Edge 菜单。",
+      "选择“应用”或“更多工具”里的“安装此站点为应用”。",
+      "安装后可在 edge://apps 里创建桌面快捷方式。",
+    ];
+  }
+
+  return [
+    "打开浏览器分享或菜单按钮。",
+    "选择“安装应用”“添加到主屏幕”或“添加到桌面”。",
+    "确认名称后点击“添加”。",
+  ];
+}
+
+function renderInstallSteps(steps) {
+  elements.installSteps.replaceChildren(...steps.map((step) => {
+    const item = document.createElement("li");
+    item.textContent = step;
+    return item;
+  }));
 }
 
 function hideInstallPrompt(rememberDismissal) {
