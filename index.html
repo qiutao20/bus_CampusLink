@@ -10,7 +10,7 @@
   <title>去三号院上班</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -88,8 +88,6 @@
       <p class="timeline-note" id="timelineNote">点击查询后显示后续班次。</p>
     </section>
 
-    <p class="visit-counter" id="visitCounter" hidden></p>
-
     <section class="panel feedback-panel">
       <div class="panel-head">
         <h2>意见反馈</h2>
@@ -101,7 +99,27 @@
       </form>
       <p class="feedback-status" id="feedbackStatus">欢迎反馈班车时间和页面问题。</p>
     </section>
+
+    <p class="visit-counter" id="visitCounter" hidden></p>
   </main>
+
+  <div class="install-dialog" id="installDialog" role="dialog" aria-modal="true" aria-labelledby="installDialogTitle" aria-describedby="installDialogBody" hidden>
+    <div class="install-card">
+      <button class="install-close-button" id="installCloseButton" type="button" aria-label="关闭添加到桌面提示">x</button>
+      <p class="eyebrow">添加到桌面</p>
+      <h2 id="installDialogTitle">下次一键打开</h2>
+      <p class="install-copy" id="installDialogBody">把「去三号院上班」添加到桌面，像 App 一样快速查看班车。</p>
+      <ol class="install-steps" id="installSteps" hidden>
+        <li>打开浏览器分享或菜单按钮。</li>
+        <li>选择“添加到主屏幕”或“添加到桌面”。</li>
+        <li>确认名称后点击“添加”。</li>
+      </ol>
+      <div class="install-actions">
+        <button class="install-primary-button" id="installPrimaryButton" type="button">添加到桌面</button>
+        <button class="install-secondary-button" id="installSecondaryButton" type="button">稍后</button>
+      </div>
+    </div>
+  </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
   <script src="./app.js"></script>

@@ -5,6 +5,8 @@ const EMAILJS_CONFIG = {
 };
 
 const STOP_STORAGE_KEY = "campus-link-stop-preference";
+const INSTALL_PROMPT_STORAGE_KEY = "campus-link-install-prompt-dismissed-at";
+const INSTALL_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
 
 const STOPS = {
@@ -128,6 +130,13 @@ const elements = {
   feedbackText: document.getElementById("feedbackText"),
   feedbackContact: document.getElementById("feedbackContact"),
   feedbackStatus: document.getElementById("feedbackStatus"),
+  installDialog: document.getElementById("installDialog"),
+  installDialogTitle: document.getElementById("installDialogTitle"),
+  installDialogBody: document.getElementById("installDialogBody"),
+  installSteps: document.getElementById("installSteps"),
+  installPrimaryButton: document.getElementById("installPrimaryButton"),
+  installSecondaryButton: document.getElementById("installSecondaryButton"),
+  installCloseButton: document.getElementById("installCloseButton"),
   stopButtons: [...document.querySelectorAll("[data-stop]")],
   modeButtons: [...document.querySelectorAll("[data-query-mode]")],
 };
@@ -136,6 +145,8 @@ const state = {
   selectedStop: readInitialStop(),
   queryMode: "now",
   lastQuery: null,
+  installPromptEvent: null,
+  installPromptMode: "native",
 };
 
 elements.queryDateTime.value = formatDateTimeLocal(new Date());
@@ -145,6 +156,7 @@ render();
 renderClock();
 initializeEvents();
 initializeServiceWorker();
+initializeInstallPrompt();
 initializeAnalytics();
 
 setInterval(() => {
@@ -233,6 +245,114 @@ function initializeServiceWorker() {
   }
 
   navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
+
+function initializeInstallPrompt() {
+  if (!elements.installDialog) {
+    return;
+  }
+
+  if (isStandaloneMode()) {
+    return;
+  }
+
+  elements.installPrimaryButton.addEventListener("click", handleInstallPrimaryClick);
+  elements.installSecondaryButton.addEventListener("click", () => hideInstallPrompt(true));
+  elements.installCloseButton.addEventListener("click", () => hideInstallPrompt(true));
+  elements.installDialog.addEventListener("click", (event) => {
+    if (event.target === elements.installDialog) {
+      hideInstallPrompt(true);
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !elements.installDialog.hidden) {
+      hideInstallPrompt(true);
+    }
+  });
+
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    state.installPromptEvent = event;
+
+    if (shouldShowInstallPrompt()) {
+      showInstallPrompt("native");
+    }
+  });
+
+  window.addEventListener("appinstalled", () => {
+    state.installPromptEvent = null;
+    hideInstallPrompt(false);
+  });
+
+  window.setTimeout(() => {
+    if (isIosLikeBrowser() && shouldShowInstallPrompt()) {
+      showInstallPrompt("manual");
+    }
+  }, 1200);
+}
+
+function isStandaloneMode() {
+  return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+}
+
+function isIosLikeBrowser() {
+  const userAgent = window.navigator.userAgent || "";
+  const isTouchMac = window.navigator.platform === "MacIntel" && window.navigator.maxTouchPoints > 1;
+  return /iphone|ipad|ipod/i.test(userAgent) || isTouchMac;
+}
+
+function shouldShowInstallPrompt() {
+  const dismissedAt = Number(window.localStorage.getItem(INSTALL_PROMPT_STORAGE_KEY));
+  return !Number.isFinite(dismissedAt) || Date.now() - dismissedAt > INSTALL_PROMPT_SNOOZE_MS;
+}
+
+function rememberInstallPromptDismissal() {
+  window.localStorage.setItem(INSTALL_PROMPT_STORAGE_KEY, String(Date.now()));
+}
+
+function showInstallPrompt(mode) {
+  state.installPromptMode = mode;
+  const isNativeInstall = mode === "native" && state.installPromptEvent;
+
+  elements.installDialogTitle.textContent = isNativeInstall ? "添加到桌面" : "添加到主屏幕";
+  elements.installDialogBody.textContent = isNativeInstall
+    ? "把「去三号院上班」添加到桌面，下次可以直接打开班车查询。"
+    : "在浏览器菜单里选择“添加到主屏幕”，即可把这个小工具放到桌面。";
+  elements.installSteps.hidden = isNativeInstall;
+  elements.installPrimaryButton.textContent = isNativeInstall ? "添加到桌面" : "知道了";
+  elements.installPrimaryButton.classList.toggle("is-wide", !isNativeInstall);
+  elements.installSecondaryButton.hidden = !isNativeInstall;
+  elements.installPrimaryButton.disabled = false;
+  elements.installDialog.hidden = false;
+  elements.installPrimaryButton.focus();
+}
+
+function hideInstallPrompt(rememberDismissal) {
+  elements.installDialog.hidden = true;
+  elements.installPrimaryButton.disabled = false;
+
+  if (rememberDismissal) {
+    rememberInstallPromptDismissal();
+  }
+}
+
+async function handleInstallPrimaryClick() {
+  if (state.installPromptMode !== "native" || !state.installPromptEvent) {
+    hideInstallPrompt(true);
+    return;
+  }
+
+  const installPromptEvent = state.installPromptEvent;
+  state.installPromptEvent = null;
+  elements.installPrimaryButton.disabled = true;
+
+  try {
+    await installPromptEvent.prompt();
+    const choice = await installPromptEvent.userChoice;
+    hideInstallPrompt(choice?.outcome !== "accepted");
+  } catch (error) {
+    hideInstallPrompt(true);
+  }
 }
 
 function initializeAnalytics() {

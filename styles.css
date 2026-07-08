@@ -100,7 +100,8 @@ h2 {
 .wait-text,
 .secondary-trip,
 .feedback-status,
-.visit-counter {
+.visit-counter,
+.install-copy {
   margin: 0;
   line-height: 1.6;
   color: var(--muted);
@@ -392,9 +393,98 @@ h2 {
 }
 
 .visit-counter {
-  margin-top: 14px;
+  margin-top: 18px;
   text-align: center;
   font-size: 0.88rem;
+}
+
+.install-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(31, 45, 42, 0.42);
+}
+
+.install-card {
+  position: relative;
+  width: min(420px, 100%);
+  padding: 22px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-lg);
+  background: #fffdf8;
+  box-shadow: 0 24px 60px rgba(23, 63, 53, 0.24);
+}
+
+.install-card h2 {
+  margin-top: 8px;
+}
+
+.install-copy {
+  margin-top: 10px;
+}
+
+.install-close-button {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(23, 63, 53, 0.08);
+  color: var(--brand);
+  font-size: 1.1rem;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.install-steps {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding-left: 22px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.install-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.install-primary-button,
+.install-secondary-button {
+  min-height: 46px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--radius-md);
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.install-primary-button {
+  background: var(--brand);
+  color: #fffaf3;
+}
+
+.install-primary-button.is-wide {
+  grid-column: 1 / -1;
+}
+
+.install-secondary-button {
+  background: rgba(23, 63, 53, 0.08);
+  color: var(--brand);
+}
+
+.install-primary-button:disabled {
+  cursor: progress;
+  opacity: 0.72;
 }
 
 .feedback-form {
@@ -605,5 +695,18 @@ h2 {
 
   .stats-panel-head {
     flex-direction: column;
+  }
+
+  .install-dialog {
+    align-items: end;
+    padding: 12px;
+  }
+
+  .install-card {
+    width: 100%;
+  }
+
+  .install-actions {
+    grid-template-columns: 1fr;
   }
 }
