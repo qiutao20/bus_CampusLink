@@ -5,8 +5,9 @@ const EMAILJS_CONFIG = {
 };
 
 const STOP_STORAGE_KEY = "campus-link-stop-preference";
-const INSTALL_PROMPT_STORAGE_KEY = "campus-link-install-prompt-dismissed-at";
+const INSTALL_PROMPT_STORAGE_KEY = "campus-link-install-prompt-dismissed-at-v2";
 const INSTALL_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
+const INSTALL_PROMPT_DELAY_MS = 1800;
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
 
 const STOPS = {
@@ -285,10 +286,12 @@ function initializeInstallPrompt() {
   });
 
   window.setTimeout(() => {
-    if (isIosLikeBrowser() && shouldShowInstallPrompt()) {
-      showInstallPrompt("manual");
+    if (!shouldShowInstallPrompt() || isStandaloneMode() || !elements.installDialog.hidden) {
+      return;
     }
-  }, 1200);
+
+    showInstallPrompt(state.installPromptEvent ? "native" : "manual");
+  }, INSTALL_PROMPT_DELAY_MS);
 }
 
 function isStandaloneMode() {
@@ -317,7 +320,7 @@ function showInstallPrompt(mode) {
   elements.installDialogTitle.textContent = isNativeInstall ? "添加到桌面" : "添加到主屏幕";
   elements.installDialogBody.textContent = isNativeInstall
     ? "把「去三号院上班」添加到桌面，下次可以直接打开班车查询。"
-    : "在浏览器菜单里选择“添加到主屏幕”，即可把这个小工具放到桌面。";
+    : getManualInstallMessage();
   elements.installSteps.hidden = isNativeInstall;
   elements.installPrimaryButton.textContent = isNativeInstall ? "添加到桌面" : "知道了";
   elements.installPrimaryButton.classList.toggle("is-wide", !isNativeInstall);
@@ -325,6 +328,14 @@ function showInstallPrompt(mode) {
   elements.installPrimaryButton.disabled = false;
   elements.installDialog.hidden = false;
   elements.installPrimaryButton.focus();
+}
+
+function getManualInstallMessage() {
+  if (isIosLikeBrowser()) {
+    return "在浏览器分享菜单里选择“添加到主屏幕”，即可把这个小工具放到桌面。";
+  }
+
+  return "如果浏览器没有弹出安装确认，请在地址栏或浏览器菜单里选择“安装应用”或“添加到桌面”。";
 }
 
 function hideInstallPrompt(rememberDismissal) {
