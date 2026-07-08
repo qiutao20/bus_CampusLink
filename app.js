@@ -6,6 +6,8 @@ const EMAILJS_CONFIG = {
 
 const STOP_STORAGE_KEY = "campus-link-stop-preference";
 const INSTALL_PROMPT_STORAGE_KEY = "campus-link-install-prompt-dismissed-at-v5";
+const INSTALL_PROMPT_VISIT_COUNT_STORAGE_KEY = "campus-link-install-prompt-visit-count-v1";
+const INSTALL_PROMPT_MIN_VISITS = 2;
 const INSTALL_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 const INSTALL_PROMPT_READY_WAIT_MS = 6500;
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
@@ -258,6 +260,8 @@ function initializeInstallPrompt() {
     return;
   }
 
+  recordInstallPromptVisit();
+
   elements.installPrimaryButton.addEventListener("click", handleInstallPrimaryClick);
   elements.installSecondaryButton.addEventListener("click", () => hideInstallPrompt(true));
   elements.installCloseButton.addEventListener("click", () => hideInstallPrompt(true));
@@ -293,7 +297,7 @@ function initializeInstallPrompt() {
   });
 
   window.setTimeout(() => {
-    if (!shouldShowInstallPrompt() || isStandaloneMode() || !elements.installDialog.hidden) {
+    if (!shouldShowInstallPrompt() || !hasInstallPromptVisitThreshold() || isStandaloneMode() || !elements.installDialog.hidden) {
       return;
     }
 
@@ -325,15 +329,18 @@ function getInitialInstallPromptMode() {
     return "native";
   }
 
-  if (shouldStartWithManualInstallPrompt()) {
-    return "manual";
-  }
-
   return "confirm";
 }
 
-function shouldStartWithManualInstallPrompt() {
-  return isIosLikeBrowser() || isAndroidEdge();
+function recordInstallPromptVisit() {
+  const visitCount = Number(window.localStorage.getItem(INSTALL_PROMPT_VISIT_COUNT_STORAGE_KEY));
+  const nextVisitCount = Number.isFinite(visitCount) ? visitCount + 1 : 1;
+  window.localStorage.setItem(INSTALL_PROMPT_VISIT_COUNT_STORAGE_KEY, String(nextVisitCount));
+}
+
+function hasInstallPromptVisitThreshold() {
+  const visitCount = Number(window.localStorage.getItem(INSTALL_PROMPT_VISIT_COUNT_STORAGE_KEY));
+  return Number.isFinite(visitCount) && visitCount >= INSTALL_PROMPT_MIN_VISITS;
 }
 
 function shouldShowInstallPrompt() {
@@ -357,7 +364,7 @@ function showInstallPrompt(mode) {
   elements.installSteps.hidden = !isManual;
   renderInstallSteps(isManual ? getManualInstallSteps() : []);
   elements.installPrimaryButton.textContent = getInstallPromptPrimaryText(mode);
-  elements.installSecondaryButton.textContent = isWaiting ? "取消" : "暂不";
+  elements.installSecondaryButton.textContent = isWaiting ? "取消" : "暂不添加";
   elements.installPrimaryButton.classList.toggle("is-wide", isManual);
   elements.installSecondaryButton.hidden = isManual;
   elements.installPrimaryButton.disabled = isWaiting;
