@@ -1,0 +1,12 @@
+name = "bus-campuslink"
+compatibility_date = "2026-07-07"
+pages_build_output_dir = "."
+
+[[d1_databases]]
+binding = "CAMPUSLINK_DB"
+database_name = "bus-campuslink-analytics"
+database_id = "replace-with-your-d1-database-id"
+
+# Optional. Prefer setting this in the Cloudflare Pages dashboard.
+# [vars]
+# ANALYTICS_ADMIN_TOKEN = "replace-with-a-long-random-token"

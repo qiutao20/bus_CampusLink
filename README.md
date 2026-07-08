@@ -1,0 +1,120 @@
+# 校区通勤最近一班
+
+这是一个用于查询一号院、三号院之间最近一班通勤车的小网页，前端样式和交互参照 `bus_public`。
+
+数据来源为本目录下的 `shuttle_schedules.xlsx`，当前已纳入：
+
+- 8号线
+- 气海班车
+- 系统班车
+- 理学院班车
+- 空天班车
+
+## 规则
+
+- 一号院上车：显示发往三号院的班次。
+- 三号院上车：显示发往一号院的班次。
+- 8号线按周一至周四、周五、周六、周日运行表匹配。
+- 8号线发车地点：一号院为主楼旁，三号院为系统楼东侧。
+- 气海班车、系统班车、理学院班车、空天班车作为学院班车处理，仅周一至周五开行。
+- 所有线路一视同仁，按上车点发车时间排序，最近的班次排在最前。
+
+这是纯静态页面，直接打开 `index.html` 即可使用；通过 HTTP 部署时会注册 `sw.js`，支持作为 PWA 添加到主屏幕。
+
+## 访问量与乘车需求统计
+
+前端默认向 `./api/analytics` 写入匿名统计：
+
+- 打开页面：写入一条访问记录，并在页面底部显示累计访问量。
+- 点击“查询车次”：写入一条乘车需求，包含上车点、目标点、查询时间和匹配班次。
+- 不主动保存姓名、联系方式、IP 或 User-Agent。
+- `stats.html`：查看匿名聚合统计，包括总访问、总需求、上车点、线路、小时、日期和热门班次。
+
+统计接口：
+
+- `POST /api/analytics`：写入访问或需求事件。
+- `GET /api/analytics`：返回总访问量和总需求量。
+- `GET /api/analytics?summary=demands&days=30`：返回后台页使用的聚合统计。
+
+如果在 Cloudflare Pages 环境变量中设置了 `ANALYTICS_ADMIN_TOKEN`，聚合统计接口会要求请求头 `X-Analytics-Token`，`stats.html` 会把你输入的 token 保存在当前浏览器的 `localStorage` 中。
+
+## Cloudflare Pages 免费部署步骤
+
+推荐使用 Cloudflare Pages + Pages Functions + D1。GitHub Pages 只能托管静态页面，不能直接写入统计数据库。
+
+### 1. 准备 GitHub 仓库
+
+1. 在 GitHub 新建仓库，例如 `bus-CampusLink`。
+2. 把本目录所有文件上传到仓库根目录，至少需要包含：
+   - `index.html`
+   - `app.js`
+   - `styles.css`
+   - `stats.html`
+   - `stats.js`
+   - `functions/api/analytics.js`
+   - `manifest.webmanifest`
+   - `icon.svg`
+
+### 2. 创建 Cloudflare Pages 项目
+
+1. 登录 Cloudflare。
+2. 进入 `Workers & Pages`。
+3. 选择 `Create` -> `Pages` -> `Connect to Git`。
+4. 选择刚才的 GitHub 仓库。
+5. 构建设置：
+   - Framework preset: `None`
+   - Build command: 留空
+   - Build output directory: `.`
+6. 点击部署。
+
+### 3. 创建 D1 数据库并绑定
+
+1. 在 Cloudflare 控制台进入 `Storage & Databases` -> `D1 SQL Database`。
+2. 创建数据库，名称建议：`bus-campuslink-analytics`。
+3. 回到 Pages 项目，进入 `Settings` -> `Bindings`。
+4. 添加 D1 binding：
+   - Variable name: `CAMPUSLINK_DB`
+   - D1 database: 选择 `bus-campuslink-analytics`
+5. 保存后重新部署一次 Pages 项目。
+
+数据库表不需要手动创建。第一次访问 `/api/analytics` 时，`functions/api/analytics.js` 会自动建表。
+
+### 4. 设置后台 Token
+
+建议设置，避免任何人都能打开统计页看数据：
+
+1. 在 Pages 项目进入 `Settings` -> `Environment variables`。
+2. 添加变量：
+   - Name: `ANALYTICS_ADMIN_TOKEN`
+   - Value: 自己生成一串长随机字符
+3. 保存后重新部署一次。
+4. 打开 `/stats.html`，在“后台 Token”里填这串字符后刷新。
+
+本地可用下面命令生成 token：
+
+```bash
+openssl rand -hex 24
+```
+
+### 5. 绑定你的域名
+
+建议用子域名，例如：
+
+```text
+bus.qiutao20.online
+```
+
+原因是 Cloudflare Pages 的自定义域名通常绑定到一个完整域名或子域名，不适合只绑定到 `qiutao20.online/bus_CampusLink` 这样的路径。
+
+操作步骤：
+
+1. 在 Pages 项目进入 `Custom domains`。
+2. 选择 `Set up a domain`。
+3. 输入 `bus.qiutao20.online`。
+4. 如果 `qiutao20.online` 的 DNS 已经在 Cloudflare，Cloudflare 会自动帮你添加 CNAME。
+5. 如果 DNS 不在 Cloudflare，按页面提示到域名服务商处添加 CNAME，或者把 `qiutao20.online` 的 nameserver 切到 Cloudflare。
+
+部署完成后：
+
+- 查询页：`https://bus.qiutao20.online/`
+- 统计页：`https://bus.qiutao20.online/stats.html`

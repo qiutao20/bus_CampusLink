@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#173f35">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="去三号院上班">
+  <title>去三号院上班</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <section class="hero">
+      <div class="hero-head">
+        <div>
+          <p class="eyebrow">通勤班车</p>
+          <h1>去三号院上班</h1>
+          <p class="hero-copy">选择上车点，看现在或指定时间能坐上的一号院、三号院通勤班车。</p>
+        </div>
+
+        <div class="clock-card">
+          <div class="clock-time" id="currentTime">--:--</div>
+          <p class="clock-date" id="currentDate">--</p>
+        </div>
+      </div>
+
+      <div class="query-bar">
+        <div class="top-time-field">
+          <span class="field-label">出发时间</span>
+          <div class="query-mode" role="tablist" aria-label="选择出发时间">
+            <button class="mode-button active" data-query-mode="now" type="button">现在出发</button>
+            <button class="mode-button" data-query-mode="manual" type="button">手动时间</button>
+          </div>
+        </div>
+
+        <label class="manual-field is-hidden" id="manualField">
+          <span class="field-label">查询时间</span>
+          <input class="time-input" id="queryDateTime" type="datetime-local" disabled>
+        </label>
+
+        <div class="top-stop-field">
+          <span class="field-label">上车点</span>
+          <div class="stop-toggle" role="tablist" aria-label="选择上车点">
+            <button class="stop-button active" data-stop="one" type="button">一号院</button>
+            <button class="stop-button" data-stop="three" type="button">三号院</button>
+          </div>
+        </div>
+
+        <button class="query-submit-button" id="querySubmit" type="button">查询</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>查询结果</h2>
+      </div>
+
+      <div class="query-meta">
+        <span class="schedule-badge" id="activeScheduleLabel">--</span>
+        <span class="query-reference" id="queryReferenceText">待查询</span>
+      </div>
+
+      <article class="next-card">
+        <div class="next-top">
+          <p class="card-label" id="selectedStopLabel">一号院待查询</p>
+          <p class="next-day" id="nextDayLabel">--</p>
+        </div>
+
+        <div class="next-time" id="nextTime">--:--</div>
+        <p class="next-line" id="nextLineLabel">选择上车点和时间后点击查询</p>
+        <p class="wait-text" id="waitText">查询后会显示最近一班。</p>
+        <p class="trip-meta" id="tripMeta" hidden></p>
+        <p class="secondary-trip" id="secondaryTrip"></p>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>后面几班</h2>
+      </div>
+
+      <div class="timeline" id="timeline"></div>
+      <p class="timeline-note" id="timelineNote">点击查询后显示后续班次。</p>
+    </section>
+
+    <p class="visit-counter" id="visitCounter" hidden></p>
+
+    <section class="panel feedback-panel">
+      <div class="panel-head">
+        <h2>意见反馈</h2>
+      </div>
+      <form class="feedback-form" id="feedbackForm">
+        <textarea class="feedback-input" id="feedbackText" rows="4" placeholder="比如：班车时间有误，或者界面哪里不顺手"></textarea>
+        <input class="time-input" id="feedbackContact" type="text" placeholder="可选：可留下邮箱或电话">
+        <button class="submit-button" type="submit">提交意见</button>
+      </form>
+      <p class="feedback-status" id="feedbackStatus">欢迎反馈班车时间和页面问题。</p>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,699 @@
+const EMAILJS_CONFIG = {
+  publicKey: "LO15atCFtgwf_cNMb",
+  serviceId: "service_pfl0z5l",
+  templateId: "template_hfn70fr",
+};
+
+const STOP_STORAGE_KEY = "campus-link-stop-preference";
+const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
+
+const STOPS = {
+  one: {
+    id: "one",
+    label: "一号院",
+  },
+  three: {
+    id: "three",
+    label: "三号院",
+  },
+};
+
+const COLLEGE_SHUTTLE_LABELS = ["气海班车", "系统班车", "理学院班车", "空天班车"];
+const EXPRESS_BADGE_HTML = '<span class="express-label">（快车）</span>';
+
+const DAY_PROFILES = {
+  monThu: { key: "monThu", label: "周一至周四运行表" },
+  friday: { key: "friday", label: "周五运行表" },
+  saturday: { key: "saturday", label: "周六运行表" },
+  sunday: { key: "sunday", label: "周日运行表" },
+};
+
+function createService(lineLabel, dayProfile, originStop, destinationStop, departures, note = "") {
+  return {
+    lineLabel,
+    dayProfile,
+    originStop,
+    destinationStop,
+    routeLabel: `${STOPS[originStop].label} -> ${STOPS[destinationStop].label}`,
+    departures,
+    note: note || getDefaultServiceNote(lineLabel, originStop),
+  };
+}
+
+function getDefaultServiceNote(lineLabel, originStop) {
+  if (lineLabel !== "8号线") {
+    return "";
+  }
+
+  return originStop === "one" ? "主楼旁发车" : "系统楼东侧发车";
+}
+
+const SERVICES = [
+  createService("8号线", "monThu", "one", "three", [
+    "07:10", "07:20", "07:30", "09:20", "09:30", "11:25",
+    "13:50", "14:00", "15:30", "16:25", "18:55", "21:00",
+  ]),
+  createService("8号线", "monThu", "three", "one", [
+    "07:50", "09:45", "10:00", "12:00", "12:35", "13:45",
+    "16:25", "17:05", "17:30", "17:40", "17:55", "18:25",
+    "21:00", "21:30", "21:35", "21:55", "22:15",
+  ]),
+  createService("8号线", "friday", "one", "three", [
+    "07:10", "07:20", "07:30", "09:20", "09:30", "11:25",
+    "13:50", "14:00", "15:30", "16:25", "18:55", "21:00",
+  ]),
+  createService("8号线", "friday", "three", "one", [
+    "07:50", "09:45", "10:00", "12:00", "12:35", "13:45",
+    "16:25", "17:05", "17:30", "17:40", "17:55", "18:25",
+    "21:00", "21:35", "21:55", "22:15",
+  ]),
+  createService("8号线", "saturday", "one", "three", [
+    "07:20", "09:30", "11:25", "13:50", "15:30", "18:55",
+  ]),
+  createService("8号线", "saturday", "three", "one", [
+    "07:50", "10:00", "12:00", "12:35", "16:25", "17:30",
+    "18:25", "21:35", "22:15",
+  ]),
+  createService("8号线", "sunday", "one", "three", [
+    "07:20", "09:30", "13:50",
+  ]),
+  createService("8号线", "sunday", "three", "one", [
+    "12:35", "17:30", "22:15",
+  ]),
+  createService("气海班车", "weekday", "three", "one", [
+    "07:30", "18:00", "20:30",
+  ], "气海学院楼北侧发车"),
+  createService("气海班车", "weekday", "one", "three", [
+    "08:30", "18:50", "21:10",
+  ], "气海学院楼前发车"),
+  createService("系统班车", "weekday", "one", "three", [
+    "07:25", "14:00",
+  ], "老系统楼前发车"),
+  createService("系统班车", "weekday", "three", "one", [
+    "12:05", "17:50", "21:00",
+  ], "系统楼东侧发车"),
+  createService("理学院班车", "weekday", "one", "three", [
+    "07:15", "20:55",
+  ], "主楼旁发车"),
+  createService("理学院班车", "weekday", "three", "one", [
+    "20:20",
+  ], "理学院南侧发车"),
+  createService("空天班车", "weekday", "one", "three", [
+    "07:25",
+  ], "空天楼前发车"),
+  createService("空天班车", "weekday", "three", "one", [
+    "09:50",
+  ], "高超楼前发车"),
+];
+
+const elements = {
+  currentTime: document.getElementById("currentTime"),
+  currentDate: document.getElementById("currentDate"),
+  activeScheduleLabel: document.getElementById("activeScheduleLabel"),
+  queryReferenceText: document.getElementById("queryReferenceText"),
+  queryDateTime: document.getElementById("queryDateTime"),
+  manualField: document.getElementById("manualField"),
+  selectedStopLabel: document.getElementById("selectedStopLabel"),
+  nextDayLabel: document.getElementById("nextDayLabel"),
+  nextTime: document.getElementById("nextTime"),
+  nextLineLabel: document.getElementById("nextLineLabel"),
+  waitText: document.getElementById("waitText"),
+  tripMeta: document.getElementById("tripMeta"),
+  secondaryTrip: document.getElementById("secondaryTrip"),
+  timeline: document.getElementById("timeline"),
+  timelineNote: document.getElementById("timelineNote"),
+  querySubmit: document.getElementById("querySubmit"),
+  visitCounter: document.getElementById("visitCounter"),
+  feedbackForm: document.getElementById("feedbackForm"),
+  feedbackText: document.getElementById("feedbackText"),
+  feedbackContact: document.getElementById("feedbackContact"),
+  feedbackStatus: document.getElementById("feedbackStatus"),
+  stopButtons: [...document.querySelectorAll("[data-stop]")],
+  modeButtons: [...document.querySelectorAll("[data-query-mode]")],
+};
+
+const state = {
+  selectedStop: readInitialStop(),
+  queryMode: "now",
+  lastQuery: null,
+};
+
+elements.queryDateTime.value = formatDateTimeLocal(new Date());
+
+initializeEmailJs();
+render();
+renderClock();
+initializeEvents();
+initializeServiceWorker();
+initializeAnalytics();
+
+setInterval(() => {
+  renderClock();
+  render();
+}, 30 * 1000);
+
+function readInitialStop() {
+  const params = new URLSearchParams(window.location.search);
+  const paramStop = params.get("stop");
+
+  if (paramStop && STOPS[paramStop]) {
+    return paramStop;
+  }
+
+  const storedStop = window.localStorage.getItem(STOP_STORAGE_KEY);
+  return STOPS[storedStop] ? storedStop : "one";
+}
+
+function initializeEvents() {
+  elements.modeButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const nextMode = button.dataset.queryMode;
+      if (state.queryMode === nextMode) {
+        return;
+      }
+
+      state.queryMode = nextMode;
+      setPendingQueryStatus();
+      render();
+    });
+  });
+
+  elements.stopButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const nextStop = button.dataset.stop;
+      if (state.selectedStop === nextStop) {
+        return;
+      }
+
+      state.selectedStop = nextStop;
+      window.localStorage.setItem(STOP_STORAGE_KEY, state.selectedStop);
+      setPendingQueryStatus();
+      render();
+    });
+  });
+
+  const handleDraftQueryTimeChange = () => {
+    setPendingQueryStatus();
+    render();
+  };
+  elements.queryDateTime.addEventListener("input", handleDraftQueryTimeChange);
+  elements.queryDateTime.addEventListener("change", handleDraftQueryTimeChange);
+  elements.querySubmit.addEventListener("click", handleQuerySubmit);
+  elements.feedbackForm.addEventListener("submit", handleFeedbackSubmit);
+}
+
+function initializeEmailJs() {
+  if (!window.emailjs) {
+    return;
+  }
+
+  if (!EMAILJS_CONFIG.publicKey || EMAILJS_CONFIG.publicKey === "YOUR_EMAILJS_PUBLIC_KEY") {
+    return;
+  }
+
+  window.emailjs.init({
+    publicKey: EMAILJS_CONFIG.publicKey,
+  });
+}
+
+function isEmailJsConfigured() {
+  return window.emailjs
+    && EMAILJS_CONFIG.publicKey !== "YOUR_EMAILJS_PUBLIC_KEY"
+    && EMAILJS_CONFIG.serviceId !== "YOUR_EMAILJS_SERVICE_ID"
+    && EMAILJS_CONFIG.templateId !== "YOUR_EMAILJS_TEMPLATE_ID";
+}
+
+function initializeServiceWorker() {
+  if (!("serviceWorker" in navigator)) {
+    return;
+  }
+
+  if (!["http:", "https:"].includes(window.location.protocol)) {
+    return;
+  }
+
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
+
+function initializeAnalytics() {
+  elements.visitCounter.hidden = true;
+  elements.visitCounter.textContent = "";
+
+  trackAnalytics("visit", {
+    path: window.location.pathname,
+    localDateTime: formatDateTimeLocal(new Date()),
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
+  })
+    .then((payload) => {
+      if (Number.isFinite(payload.visitCount)) {
+        elements.visitCounter.textContent = `累计访问量：${payload.visitCount} 次`;
+        elements.visitCounter.hidden = false;
+        return;
+      }
+
+      elements.visitCounter.hidden = true;
+    })
+    .catch(() => {
+      elements.visitCounter.hidden = true;
+    });
+}
+
+async function handleQuerySubmit(event) {
+  event.preventDefault();
+
+  const queryDate = getDraftQueryDate();
+  elements.queryDateTime.value = formatDateTimeLocal(queryDate);
+  state.lastQuery = {
+    date: queryDate,
+    mode: state.queryMode,
+    stopId: state.selectedStop,
+  };
+  window.localStorage.setItem(STOP_STORAGE_KEY, state.selectedStop);
+  render();
+
+  const nextTrip = getUpcomingTrips(queryDate, state.selectedStop, 1)[0] || null;
+  trackAnalytics("demand", buildDemandPayload(queryDate, state.selectedStop, nextTrip)).catch(() => {});
+}
+
+async function handleFeedbackSubmit(event) {
+  event.preventDefault();
+
+  const text = elements.feedbackText.value.trim();
+  const contact = elements.feedbackContact.value.trim();
+  const contactText = contact || "未填写";
+  const messageWithContact = contact
+    ? `${text}\n\n联系方式：${contact}`
+    : `${text}\n\n联系方式：未填写`;
+
+  if (!text) {
+    elements.feedbackStatus.textContent = "先填写一点意见再提交。";
+    return;
+  }
+
+  if (!isEmailJsConfigured()) {
+    elements.feedbackStatus.textContent = "意见提交暂不可用，请稍后再试。";
+    return;
+  }
+
+  elements.feedbackStatus.textContent = "发送中...";
+
+  try {
+    await window.emailjs.send(EMAILJS_CONFIG.serviceId, EMAILJS_CONFIG.templateId, {
+      message: messageWithContact,
+      contact: contactText,
+      user_contact: contactText,
+      reply_to: contact,
+      submitted_at: formatDateTimeLabel(new Date()),
+      page_url: window.location.href,
+      selected_stop: STOPS[state.selectedStop].label,
+      query_mode: state.queryMode === "manual" ? "手动时间" : "现在出发",
+      query_time: elements.queryReferenceText.textContent,
+    });
+
+    elements.feedbackText.value = "";
+    elements.feedbackContact.value = "";
+    elements.feedbackStatus.textContent = "已经提交意见。";
+  } catch (error) {
+    elements.feedbackStatus.textContent = "意见提交失败，EmailJS 服务暂时不可用。";
+  }
+}
+
+function buildDemandPayload(queryDate, stopId, nextTrip) {
+  const destinationStop = nextTrip?.destinationStop || (stopId === "one" ? "three" : "one");
+
+  return {
+    originStop: stopId,
+    originLabel: STOPS[stopId].label,
+    destinationStop,
+    destinationLabel: STOPS[destinationStop].label,
+    queryDateTime: queryDate.toISOString(),
+    queryDateTimeLocal: formatDateTimeLocal(queryDate),
+    dayProfile: resolveDayProfile(queryDate).key,
+    matchedTrip: nextTrip ? {
+      lineLabel: nextTrip.lineLabel,
+      departureTime: nextTrip.departureTime,
+      boardingDateTime: nextTrip.boardingDate.toISOString(),
+      boardingDateTimeLocal: formatDateTimeLocal(nextTrip.boardingDate),
+      note: nextTrip.note,
+    } : null,
+  };
+}
+
+async function trackAnalytics(type, payload) {
+  if (!ANALYTICS_ENDPOINT) {
+    throw new Error("Analytics endpoint is not configured");
+  }
+
+  const response = await fetch(ANALYTICS_ENDPOINT, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ type, payload }),
+    cache: "no-store",
+    keepalive: type === "visit",
+  });
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok || data.ok === false) {
+    throw new Error(data.error || `Analytics HTTP ${response.status}`);
+  }
+
+  return data;
+}
+
+function resolveDayProfile(date) {
+  const day = date.getDay();
+
+  if (day === 0) {
+    return DAY_PROFILES.sunday;
+  }
+  if (day === 6) {
+    return DAY_PROFILES.saturday;
+  }
+  if (day === 5) {
+    return DAY_PROFILES.friday;
+  }
+  return DAY_PROFILES.monThu;
+}
+
+function isWeekday(date) {
+  const day = date.getDay();
+  return day >= 1 && day <= 5;
+}
+
+function getServicesForDate(date, stopId) {
+  const profile = resolveDayProfile(date);
+
+  return SERVICES
+    .filter((service) => service.originStop === stopId)
+    .filter((service) => service.dayProfile === profile.key || (service.dayProfile === "weekday" && isWeekday(date)));
+}
+
+function buildDateAtTime(date, hhmm) {
+  const [hours, minutes] = hhmm.split(":").map(Number);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), hours, minutes, 0, 0);
+}
+
+function addDays(date, days) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days, date.getHours(), date.getMinutes(), 0, 0);
+}
+
+function startOfDay(date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0);
+}
+
+function differenceInCalendarDays(later, earlier) {
+  return Math.round((startOfDay(later) - startOfDay(earlier)) / (24 * 60 * 60 * 1000));
+}
+
+function buildTrip(service, departure, date) {
+  return {
+    lineLabel: service.lineLabel,
+    originStop: service.originStop,
+    destinationStop: service.destinationStop,
+    routeLabel: service.routeLabel,
+    departureTime: departure,
+    boardingDate: buildDateAtTime(date, departure),
+    note: service.note,
+  };
+}
+
+function buildTripsForDate(date, stopId) {
+  return getServicesForDate(date, stopId)
+    .flatMap((service) => service.departures.map((departure) => buildTrip(service, departure, date)))
+    .sort((left, right) => left.boardingDate - right.boardingDate || left.lineLabel.localeCompare(right.lineLabel, "zh-CN"));
+}
+
+function getUpcomingTrips(queryDate, stopId, count = 6, horizonDays = 14) {
+  const trips = [];
+  const firstDay = startOfDay(queryDate);
+
+  for (let offset = 0; offset < horizonDays; offset += 1) {
+    trips.push(...buildTripsForDate(addDays(firstDay, offset), stopId));
+  }
+
+  return trips
+    .filter((trip) => trip.boardingDate >= queryDate)
+    .sort((left, right) => left.boardingDate - right.boardingDate || left.lineLabel.localeCompare(right.lineLabel, "zh-CN"))
+    .slice(0, count);
+}
+
+function getDraftQueryDate() {
+  if (state.queryMode === "manual") {
+    return parseDateTimeLocal(elements.queryDateTime.value) || new Date();
+  }
+  return new Date();
+}
+
+function parseDateTimeLocal(value) {
+  if (!value) {
+    return null;
+  }
+
+  const [datePart, timePart] = value.split("T");
+  if (!datePart || !timePart) {
+    return null;
+  }
+
+  const [year, month, day] = datePart.split("-").map(Number);
+  const [hours, minutes] = timePart.split(":").map(Number);
+
+  if ([year, month, day, hours, minutes].some((part) => Number.isNaN(part))) {
+    return null;
+  }
+
+  return new Date(year, month - 1, day, hours, minutes, 0, 0);
+}
+
+function formatTime(date) {
+  return date.toLocaleTimeString("zh-CN", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatDateLabel(date) {
+  return date.toLocaleDateString("zh-CN", {
+    month: "long",
+    day: "numeric",
+    weekday: "long",
+  });
+}
+
+function formatDateTimeLabel(date) {
+  return `${formatDateLabel(date)} ${formatTime(date)}`;
+}
+
+function formatShortDateTime(date) {
+  return `${date.toLocaleDateString("zh-CN", {
+    month: "numeric",
+    day: "numeric",
+    weekday: "short",
+  })} ${formatTime(date)}`;
+}
+
+function isCollegeShuttle(trip) {
+  return COLLEGE_SHUTTLE_LABELS.includes(trip.lineLabel);
+}
+
+function formatTripTime(date, trip) {
+  return `${formatTime(date)}${isCollegeShuttle(trip) ? EXPRESS_BADGE_HTML : ""}`;
+}
+
+function formatTripShortDateTime(date, trip) {
+  return `${formatShortDateTime(date)}${isCollegeShuttle(trip) ? EXPRESS_BADGE_HTML : ""}`;
+}
+
+function formatDateTimeLocal(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
+}
+
+function getReferenceDayLabel(date, referenceDate) {
+  const dayDiff = differenceInCalendarDays(date, referenceDate);
+  if (dayDiff === 0) {
+    return "今天";
+  }
+  if (dayDiff === 1) {
+    return "明天";
+  }
+  if (dayDiff === 2) {
+    return "后天";
+  }
+
+  return date.toLocaleDateString("zh-CN", {
+    month: "numeric",
+    day: "numeric",
+    weekday: "short",
+  });
+}
+
+function describeWait(fromDate, toDate) {
+  const waitMinutes = Math.max(0, Math.round((toDate - fromDate) / (60 * 1000)));
+  if (waitMinutes === 0) {
+    return "就是现在";
+  }
+
+  const days = Math.floor(waitMinutes / 1440);
+  const hours = Math.floor((waitMinutes % 1440) / 60);
+  const minutes = waitMinutes % 60;
+  const parts = [];
+
+  if (days > 0) {
+    parts.push(`${days} 天`);
+  }
+  if (hours > 0) {
+    parts.push(`${hours} 小时`);
+  }
+  if (minutes > 0) {
+    parts.push(`${minutes} 分钟`);
+  }
+
+  return `${parts.join(" ")}后`;
+}
+
+function renderClock() {
+  const now = new Date();
+  elements.currentTime.textContent = formatTime(now);
+  elements.currentDate.textContent = formatDateLabel(now);
+}
+
+function render() {
+  const draftQueryDate = getDraftQueryDate();
+  const queryControlsMatchResult = controlsMatchLastQuery();
+  const referenceDate = queryControlsMatchResult ? state.lastQuery.date : draftQueryDate;
+  const profile = resolveDayProfile(referenceDate);
+
+  renderQueryControls(draftQueryDate, profile, queryControlsMatchResult);
+  renderToggle();
+
+  if (!queryControlsMatchResult) {
+    renderEmptyResult();
+    return;
+  }
+
+  renderMainTrip(state.lastQuery.date, state.lastQuery.stopId);
+  renderTimeline(state.lastQuery.date, state.lastQuery.stopId);
+}
+
+function renderQueryControls(queryDate, profile, queryControlsMatchResult) {
+  const isManual = state.queryMode === "manual";
+
+  elements.modeButtons.forEach((button) => {
+    button.classList.toggle("active", button.dataset.queryMode === state.queryMode);
+  });
+
+  elements.manualField.classList.toggle("is-hidden", !isManual);
+  elements.queryDateTime.disabled = !isManual;
+  elements.activeScheduleLabel.textContent = profile.label;
+  elements.queryReferenceText.textContent = queryControlsMatchResult
+    ? `查询的出发时间：${formatDateTimeLabel(state.lastQuery.date)}`
+    : `待查询 · ${isManual ? formatDateTimeLabel(queryDate) : `现在 · ${formatDateTimeLabel(queryDate)}`}`;
+}
+
+function controlsMatchLastQuery() {
+  if (!state.lastQuery) {
+    return false;
+  }
+
+  if (state.selectedStop !== state.lastQuery.stopId || state.queryMode !== state.lastQuery.mode) {
+    return false;
+  }
+
+  if (state.queryMode === "manual") {
+    return elements.queryDateTime.value === formatDateTimeLocal(state.lastQuery.date);
+  }
+
+  return true;
+}
+
+function renderToggle() {
+  elements.stopButtons.forEach((button) => {
+    button.classList.toggle("active", button.dataset.stop === state.selectedStop);
+  });
+}
+
+function renderEmptyResult() {
+  elements.selectedStopLabel.textContent = `${STOPS[state.selectedStop].label}待查询`;
+  elements.nextDayLabel.textContent = "--";
+  elements.nextTime.textContent = "--:--";
+  elements.nextLineLabel.textContent = "选择上车点和时间后点击查询";
+  elements.waitText.textContent = "查询后会显示最近一班。";
+  elements.tripMeta.hidden = true;
+  elements.tripMeta.textContent = "";
+  elements.secondaryTrip.textContent = "";
+  elements.timeline.innerHTML = "";
+  elements.timelineNote.textContent = "点击查询后显示后续班次。";
+}
+
+function setPendingQueryStatus() {
+  state.lastQuery = null;
+}
+
+function renderMainTrip(queryDate, stopId) {
+  const trips = getUpcomingTrips(queryDate, stopId, 2);
+  const nextTrip = trips[0];
+  const secondTrip = trips[1];
+
+  elements.selectedStopLabel.textContent = `${STOPS[stopId].label}最近一班`;
+
+  if (!nextTrip) {
+    elements.nextDayLabel.textContent = "--";
+    elements.nextTime.textContent = "--:--";
+    elements.nextLineLabel.textContent = "未来 14 天没有匹配班次";
+    elements.waitText.textContent = "请切换上车点或调整查询时间。";
+    elements.tripMeta.hidden = true;
+    elements.tripMeta.textContent = "";
+    elements.secondaryTrip.textContent = "";
+    return;
+  }
+
+  elements.nextDayLabel.textContent = getReferenceDayLabel(nextTrip.boardingDate, queryDate);
+  elements.nextTime.innerHTML = formatTripTime(nextTrip.boardingDate, nextTrip);
+  elements.nextLineLabel.textContent = `${nextTrip.lineLabel} · ${nextTrip.routeLabel}`;
+  elements.waitText.innerHTML = `${describeWait(queryDate, nextTrip.boardingDate)} · ${STOPS[stopId].label} ${formatTripTime(nextTrip.boardingDate, nextTrip)} 发车`;
+  elements.tripMeta.hidden = false;
+  elements.tripMeta.textContent = nextTrip.note || "按来源时刻表显示。";
+  elements.secondaryTrip.innerHTML = secondTrip
+    ? `再下一班：${secondTrip.lineLabel} · ${formatTripShortDateTime(secondTrip.boardingDate, secondTrip)}`
+    : "当前筛选下暂无再下一班。";
+}
+
+function renderTimeline(queryDate, stopId) {
+  const trips = getUpcomingTrips(queryDate, stopId, 7);
+
+  elements.timeline.innerHTML = "";
+
+  if (!trips.length) {
+    const empty = document.createElement("p");
+    empty.className = "timeline-note";
+    empty.textContent = "未来 14 天没有匹配班次。";
+    elements.timeline.appendChild(empty);
+    elements.timelineNote.textContent = "";
+    return;
+  }
+
+  trips.slice(1).forEach((trip) => {
+    const item = document.createElement("article");
+    item.className = "timeline-item";
+    item.innerHTML = `
+      <div class="timeline-head">
+        <span class="timeline-time">${formatTripTime(trip.boardingDate, trip)}</span>
+        <span class="timeline-day">${getReferenceDayLabel(trip.boardingDate, queryDate)}</span>
+      </div>
+      <p class="timeline-line">${trip.lineLabel} · ${trip.routeLabel}</p>
+      <p class="timeline-wait">${describeWait(queryDate, trip.boardingDate)} · ${formatShortDateTime(trip.boardingDate)}</p>
+      <p class="timeline-meta">${trip.note || "按来源时刻表显示。"}</p>
+    `;
+    elements.timeline.appendChild(item);
+  });
+
+  elements.timelineNote.textContent = trips.length > 1
+    ? "已按发车时间排序，展示最近 6 个后续班次。"
+    : "当前查询下只找到这一班。";
+}

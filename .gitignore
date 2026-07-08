@@ -1,0 +1,22 @@
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Dependency and package-manager directories
+node_modules/
+
+# Build and cache output
+dist/
+build/
+.cache/
+.wrangler/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Cloudflare local config with real secrets
+wrangler.toml
