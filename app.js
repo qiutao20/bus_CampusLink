@@ -5,10 +5,9 @@ const EMAILJS_CONFIG = {
 };
 
 const STOP_STORAGE_KEY = "campus-link-stop-preference";
-const INSTALL_PROMPT_STORAGE_KEY = "campus-link-install-prompt-dismissed-at-v4";
+const INSTALL_PROMPT_STORAGE_KEY = "campus-link-install-prompt-dismissed-at-v5";
 const INSTALL_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
-const INSTALL_PROMPT_DELAY_MS = 1800;
-const INSTALL_PROMPT_CHROMIUM_DELAY_MS = 6500;
+const INSTALL_PROMPT_READY_WAIT_MS = 6500;
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
 
 const STOPS = {
@@ -148,7 +147,8 @@ const state = {
   queryMode: "now",
   lastQuery: null,
   installPromptEvent: null,
-  installPromptMode: "native",
+  installPromptMode: "confirm",
+  installPromptWaitTimer: null,
 };
 
 elements.queryDateTime.value = formatDateTimeLocal(new Date());
@@ -276,13 +276,19 @@ function initializeInstallPrompt() {
     event.preventDefault();
     state.installPromptEvent = event;
 
-    if (shouldShowInstallPrompt()) {
+    if (state.installPromptMode === "waiting" && !elements.installDialog.hidden) {
+      presentNativeInstallPrompt();
+      return;
+    }
+
+    if (shouldShowInstallPrompt() && !elements.installDialog.hidden) {
       showInstallPrompt("native");
     }
   });
 
   window.addEventListener("appinstalled", () => {
     state.installPromptEvent = null;
+    clearInstallPromptWaitTimer();
     hideInstallPrompt(false);
   });
 
@@ -291,8 +297,8 @@ function initializeInstallPrompt() {
       return;
     }
 
-    showInstallPrompt(state.installPromptEvent ? "native" : "manual");
-  }, getInstallPromptFallbackDelay());
+    showInstallPrompt(state.installPromptEvent ? "native" : "confirm");
+  }, 0);
 }
 
 function isStandaloneMode() {
@@ -309,17 +315,6 @@ function isAndroidEdge() {
   return /android/i.test(window.navigator.userAgent || "") && /edga\//i.test(window.navigator.userAgent || "");
 }
 
-function isChromiumLikeBrowser() {
-  const userAgent = window.navigator.userAgent || "";
-  return /chrome|crios|edg|opr|samsungbrowser/i.test(userAgent) && !/firefox|fxios/i.test(userAgent);
-}
-
-function getInstallPromptFallbackDelay() {
-  return !isIosLikeBrowser() && isChromiumLikeBrowser()
-    ? INSTALL_PROMPT_CHROMIUM_DELAY_MS
-    : INSTALL_PROMPT_DELAY_MS;
-}
-
 function shouldShowInstallPrompt() {
   const dismissedAt = Number(window.localStorage.getItem(INSTALL_PROMPT_STORAGE_KEY));
   return !Number.isFinite(dismissedAt) || Date.now() - dismissedAt > INSTALL_PROMPT_SNOOZE_MS;
@@ -331,19 +326,63 @@ function rememberInstallPromptDismissal() {
 
 function showInstallPrompt(mode) {
   state.installPromptMode = mode;
-  const isNativeInstall = mode === "native" && state.installPromptEvent;
 
-  elements.installDialogTitle.textContent = isNativeInstall ? "添加到主屏幕？" : "无法自动添加";
-  elements.installDialogBody.textContent = isNativeInstall
-    ? "是否把「去三号院上班」添加到主屏幕？点击添加后，手机会弹出系统安装确认。"
-    : getManualInstallMessage();
-  elements.installSteps.hidden = isNativeInstall;
-  elements.installPrimaryButton.textContent = isNativeInstall ? "添加" : "知道了";
-  elements.installPrimaryButton.classList.toggle("is-wide", !isNativeInstall);
-  elements.installSecondaryButton.hidden = !isNativeInstall;
-  elements.installPrimaryButton.disabled = false;
+  const isManual = mode === "manual";
+  const isWaiting = mode === "waiting";
+  const canUseNativePrompt = mode === "native" && state.installPromptEvent;
+
+  elements.installDialogTitle.textContent = getInstallPromptTitle(mode);
+  elements.installDialogBody.textContent = getInstallPromptMessage(mode);
+  elements.installSteps.hidden = !isManual;
+  elements.installPrimaryButton.textContent = getInstallPromptPrimaryText(mode);
+  elements.installSecondaryButton.textContent = isWaiting ? "取消" : "暂不";
+  elements.installPrimaryButton.classList.toggle("is-wide", isManual);
+  elements.installSecondaryButton.hidden = isManual;
+  elements.installPrimaryButton.disabled = isWaiting;
+  elements.installPrimaryButton.setAttribute("aria-busy", isWaiting ? "true" : "false");
+
+  if (canUseNativePrompt) {
+    elements.installDialogBody.textContent = "是否把「去三号院上班」添加到主屏幕？点击添加后，手机会弹出系统安装确认。";
+  }
+
   elements.installDialog.hidden = false;
-  elements.installPrimaryButton.focus();
+  (isWaiting ? elements.installSecondaryButton : elements.installPrimaryButton).focus();
+}
+
+function getInstallPromptTitle(mode) {
+  if (mode === "waiting") {
+    return "正在准备安装提示...";
+  }
+
+  if (mode === "manual") {
+    return "无法自动添加";
+  }
+
+  return "添加到主屏幕？";
+}
+
+function getInstallPromptMessage(mode) {
+  if (mode === "waiting") {
+    return "请稍等，浏览器正在准备系统安装确认框。准备好后会自动打开。";
+  }
+
+  if (mode === "manual") {
+    return getManualInstallMessage();
+  }
+
+  return "是否把「去三号院上班」添加到主屏幕？点击添加后，如果手机安装提示还没准备好，会先等待几秒。";
+}
+
+function getInstallPromptPrimaryText(mode) {
+  if (mode === "manual") {
+    return "知道了";
+  }
+
+  if (mode === "waiting") {
+    return "准备中...";
+  }
+
+  return "添加";
 }
 
 function getManualInstallMessage() {
@@ -359,8 +398,10 @@ function getManualInstallMessage() {
 }
 
 function hideInstallPrompt(rememberDismissal) {
+  clearInstallPromptWaitTimer();
   elements.installDialog.hidden = true;
   elements.installPrimaryButton.disabled = false;
+  elements.installPrimaryButton.setAttribute("aria-busy", "false");
 
   if (rememberDismissal) {
     rememberInstallPromptDismissal();
@@ -368,21 +409,62 @@ function hideInstallPrompt(rememberDismissal) {
 }
 
 async function handleInstallPrimaryClick() {
-  if (state.installPromptMode !== "native" || !state.installPromptEvent) {
+  if (state.installPromptMode === "manual") {
     hideInstallPrompt(true);
     return;
   }
 
+  if (!state.installPromptEvent) {
+    waitForNativeInstallPrompt();
+    return;
+  }
+
+  await presentNativeInstallPrompt();
+}
+
+function waitForNativeInstallPrompt() {
+  clearInstallPromptWaitTimer();
+  showInstallPrompt("waiting");
+
+  state.installPromptWaitTimer = window.setTimeout(() => {
+    state.installPromptWaitTimer = null;
+
+    if (state.installPromptMode === "waiting" && !elements.installDialog.hidden) {
+      showInstallPrompt("manual");
+    }
+  }, INSTALL_PROMPT_READY_WAIT_MS);
+}
+
+function clearInstallPromptWaitTimer() {
+  if (!state.installPromptWaitTimer) {
+    return;
+  }
+
+  window.clearTimeout(state.installPromptWaitTimer);
+  state.installPromptWaitTimer = null;
+}
+
+async function presentNativeInstallPrompt() {
   const installPromptEvent = state.installPromptEvent;
-  state.installPromptEvent = null;
+  if (!installPromptEvent) {
+    waitForNativeInstallPrompt();
+    return;
+  }
+
+  clearInstallPromptWaitTimer();
+  state.installPromptMode = "native";
   elements.installPrimaryButton.disabled = true;
+  elements.installPrimaryButton.setAttribute("aria-busy", "true");
+  elements.installPrimaryButton.textContent = "打开中...";
 
   try {
     await installPromptEvent.prompt();
+    state.installPromptEvent = null;
     const choice = await installPromptEvent.userChoice;
     hideInstallPrompt(choice?.outcome !== "accepted");
   } catch (error) {
-    hideInstallPrompt(true);
+    state.installPromptEvent = null;
+    showInstallPrompt("manual");
   }
 }
 
