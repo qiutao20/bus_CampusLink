@@ -5,9 +5,10 @@ const EMAILJS_CONFIG = {
 };
 
 const STOP_STORAGE_KEY = "campus-link-stop-preference";
-const INSTALL_PROMPT_STORAGE_KEY = "campus-link-install-prompt-dismissed-at-v3";
+const INSTALL_PROMPT_STORAGE_KEY = "campus-link-install-prompt-dismissed-at-v4";
 const INSTALL_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 const INSTALL_PROMPT_DELAY_MS = 1800;
+const INSTALL_PROMPT_CHROMIUM_DELAY_MS = 6500;
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
 
 const STOPS = {
@@ -291,7 +292,7 @@ function initializeInstallPrompt() {
     }
 
     showInstallPrompt(state.installPromptEvent ? "native" : "manual");
-  }, INSTALL_PROMPT_DELAY_MS);
+  }, getInstallPromptFallbackDelay());
 }
 
 function isStandaloneMode() {
@@ -302,6 +303,21 @@ function isIosLikeBrowser() {
   const userAgent = window.navigator.userAgent || "";
   const isTouchMac = window.navigator.platform === "MacIntel" && window.navigator.maxTouchPoints > 1;
   return /iphone|ipad|ipod/i.test(userAgent) || isTouchMac;
+}
+
+function isAndroidEdge() {
+  return /android/i.test(window.navigator.userAgent || "") && /edga\//i.test(window.navigator.userAgent || "");
+}
+
+function isChromiumLikeBrowser() {
+  const userAgent = window.navigator.userAgent || "";
+  return /chrome|crios|edg|opr|samsungbrowser/i.test(userAgent) && !/firefox|fxios/i.test(userAgent);
+}
+
+function getInstallPromptFallbackDelay() {
+  return !isIosLikeBrowser() && isChromiumLikeBrowser()
+    ? INSTALL_PROMPT_CHROMIUM_DELAY_MS
+    : INSTALL_PROMPT_DELAY_MS;
 }
 
 function shouldShowInstallPrompt() {
@@ -333,6 +349,10 @@ function showInstallPrompt(mode) {
 function getManualInstallMessage() {
   if (isIosLikeBrowser()) {
     return "在浏览器分享菜单里选择“添加到主屏幕”，即可把这个小工具放到桌面。";
+  }
+
+  if (isAndroidEdge()) {
+    return "Edge 安卓版可能不会稳定弹出系统安装框。请点浏览器菜单，选择“添加到手机”或“添加到主屏幕”。";
   }
 
   return "如果浏览器没有弹出安装确认，请在地址栏或浏览器菜单里选择“安装应用”或“添加到桌面”。";
