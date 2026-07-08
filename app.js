@@ -5,7 +5,7 @@ const EMAILJS_CONFIG = {
 };
 
 const STOP_STORAGE_KEY = "campus-link-stop-preference";
-const INSTALL_PROMPT_STORAGE_KEY = "campus-link-install-prompt-dismissed-at-v2";
+const INSTALL_PROMPT_STORAGE_KEY = "campus-link-install-prompt-dismissed-at-v3";
 const INSTALL_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 const INSTALL_PROMPT_DELAY_MS = 1800;
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
@@ -317,12 +317,12 @@ function showInstallPrompt(mode) {
   state.installPromptMode = mode;
   const isNativeInstall = mode === "native" && state.installPromptEvent;
 
-  elements.installDialogTitle.textContent = isNativeInstall ? "添加到桌面" : "添加到主屏幕";
+  elements.installDialogTitle.textContent = isNativeInstall ? "添加到主屏幕？" : "无法自动添加";
   elements.installDialogBody.textContent = isNativeInstall
-    ? "把「去三号院上班」添加到桌面，下次可以直接打开班车查询。"
+    ? "是否把「去三号院上班」添加到主屏幕？点击添加后，手机会弹出系统安装确认。"
     : getManualInstallMessage();
   elements.installSteps.hidden = isNativeInstall;
-  elements.installPrimaryButton.textContent = isNativeInstall ? "添加到桌面" : "知道了";
+  elements.installPrimaryButton.textContent = isNativeInstall ? "添加" : "知道了";
   elements.installPrimaryButton.classList.toggle("is-wide", !isNativeInstall);
   elements.installSecondaryButton.hidden = !isNativeInstall;
   elements.installPrimaryButton.disabled = false;
