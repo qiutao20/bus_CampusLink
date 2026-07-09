@@ -8,6 +8,7 @@ const JSON_HEADERS = {
 
 const CLEAR_CONFIRMATION = "清空统计";
 const PRUNE_CONFIRMATION = "删除旧数据";
+const EXPORT_ROW_LIMIT = 10000;
 
 export async function onRequest(context) {
   const { request, env } = context;
@@ -25,6 +26,20 @@ export async function onRequest(context) {
   const url = new URL(request.url);
 
   if (request.method === "GET") {
+    if (url.searchParams.get("export") === "analytics") {
+      const authorization = requireConfiguredAdminToken(request, env);
+      if (!authorization.ok) {
+        return json({ ok: false, error: authorization.error }, authorization.status);
+      }
+
+      const range = parseExportRange(url);
+      if (!range.ok) {
+        return json({ ok: false, error: range.error }, 400);
+      }
+
+      return json({ ok: true, ...(await loadAnalyticsExport(env.CAMPUSLINK_DB, range)) });
+    }
+
     if (url.searchParams.get("summary") === "demands") {
       if (!isAuthorized(request, env)) {
         return json({ ok: false, error: "Unauthorized analytics summary request" }, 401);
@@ -118,17 +133,23 @@ async function ensureSchema(db) {
         created_at TEXT NOT NULL,
         local_date_time TEXT,
         local_day TEXT,
-        path TEXT
+        path TEXT,
+        user_id TEXT,
+        timezone TEXT
       )
     `),
     db.prepare(`
       CREATE TABLE IF NOT EXISTS demands (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         created_at TEXT NOT NULL,
+        user_id TEXT,
+        timezone TEXT,
         origin_stop TEXT,
         origin_label TEXT,
         destination_stop TEXT,
         destination_label TEXT,
+        event_local_date_time TEXT,
+        event_local_day TEXT,
         query_date_time TEXT,
         query_date_time_local TEXT,
         day_profile TEXT,
@@ -139,32 +160,88 @@ async function ensureSchema(db) {
         matched_note TEXT
       )
     `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS analytics_users (
+        user_id TEXT PRIMARY KEY,
+        first_seen_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        first_seen_local_date_time TEXT,
+        first_seen_local_day TEXT,
+        last_seen_local_date_time TEXT,
+        last_seen_local_day TEXT,
+        last_timezone TEXT,
+        last_path TEXT,
+        visit_count INTEGER NOT NULL DEFAULT 0,
+        demand_count INTEGER NOT NULL DEFAULT 0
+      )
+    `),
   ]);
+
+  await ensureColumns(db);
+}
+
+async function ensureColumns(db) {
+  await addColumnIfMissing(db, "visits", "user_id", "user_id TEXT");
+  await addColumnIfMissing(db, "visits", "timezone", "timezone TEXT");
+  await addColumnIfMissing(db, "demands", "user_id", "user_id TEXT");
+  await addColumnIfMissing(db, "demands", "timezone", "timezone TEXT");
+  await addColumnIfMissing(db, "demands", "event_local_date_time", "event_local_date_time TEXT");
+  await addColumnIfMissing(db, "demands", "event_local_day", "event_local_day TEXT");
+}
+
+async function addColumnIfMissing(db, tableName, columnName, definition) {
+  const columns = await allResults(db.prepare(`PRAGMA table_info(${tableName})`));
+  if (columns.some((column) => column.name === columnName)) {
+    return;
+  }
+
+  await db.prepare(`ALTER TABLE ${tableName} ADD COLUMN ${definition}`).run();
 }
 
 async function recordVisit(db, payload) {
-  const localDateTime = asText(payload.localDateTime, 32);
+  const localDateTime = asText(payload.eventLocalDateTime || payload.localDateTime, 32);
+  const userId = asUserId(payload.userId);
+  const timezone = asText(payload.timezone, 64);
+  const path = asText(payload.path, 180);
+
   await db.prepare(`
-    INSERT INTO visits (created_at, local_date_time, local_day, path)
-    VALUES (?, ?, ?, ?)
+    INSERT INTO visits (created_at, local_date_time, local_day, path, user_id, timezone)
+    VALUES (?, ?, ?, ?, ?, ?)
   `).bind(
     new Date().toISOString(),
     localDateTime,
     localDateTime.slice(0, 10),
-    asText(payload.path, 180),
+    path,
+    userId,
+    timezone,
   ).run();
+
+  await recordUserActivity(db, {
+    userId,
+    eventType: "visit",
+    localDateTime,
+    timezone,
+    path,
+  });
 }
 
 async function recordDemand(db, payload) {
   const matchedTrip = payload.matchedTrip || {};
+  const userId = asUserId(payload.userId);
+  const timezone = asText(payload.timezone, 64);
+  const eventLocalDateTime = asText(payload.eventLocalDateTime, 32);
 
   await db.prepare(`
     INSERT INTO demands (
       created_at,
+      user_id,
+      timezone,
       origin_stop,
       origin_label,
       destination_stop,
       destination_label,
+      event_local_date_time,
+      event_local_day,
       query_date_time,
       query_date_time_local,
       day_profile,
@@ -174,13 +251,17 @@ async function recordDemand(db, payload) {
       matched_boarding_at_local,
       matched_note
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).bind(
     new Date().toISOString(),
+    userId,
+    timezone,
     asText(payload.originStop, 24),
     asText(payload.originLabel, 24),
     asText(payload.destinationStop, 24),
     asText(payload.destinationLabel, 24),
+    eventLocalDateTime,
+    eventLocalDateTime.slice(0, 10),
     asText(payload.queryDateTime, 40),
     asText(payload.queryDateTimeLocal, 32),
     asText(payload.dayProfile, 24),
@@ -189,6 +270,67 @@ async function recordDemand(db, payload) {
     asText(matchedTrip.boardingDateTime, 40),
     asText(matchedTrip.boardingDateTimeLocal, 32),
     asText(matchedTrip.note, 120),
+  ).run();
+
+  await recordUserActivity(db, {
+    userId,
+    eventType: "demand",
+    localDateTime: eventLocalDateTime,
+    timezone,
+  });
+}
+
+async function recordUserActivity(db, payload) {
+  const userId = asUserId(payload.userId);
+  if (!userId) {
+    return;
+  }
+
+  const now = new Date().toISOString();
+  const localDateTime = asText(payload.localDateTime, 32);
+  const localDay = localDateTime.slice(0, 10);
+  const timezone = asText(payload.timezone, 64);
+  const path = asText(payload.path, 180);
+  const visitIncrement = payload.eventType === "visit" ? 1 : 0;
+  const demandIncrement = payload.eventType === "demand" ? 1 : 0;
+
+  await db.prepare(`
+    INSERT INTO analytics_users (
+      user_id,
+      first_seen_at,
+      last_seen_at,
+      first_seen_local_date_time,
+      first_seen_local_day,
+      last_seen_local_date_time,
+      last_seen_local_day,
+      last_timezone,
+      last_path,
+      visit_count,
+      demand_count
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET
+      last_seen_at = excluded.last_seen_at,
+      last_seen_local_date_time = COALESCE(NULLIF(excluded.last_seen_local_date_time, ''), analytics_users.last_seen_local_date_time),
+      last_seen_local_day = COALESCE(NULLIF(excluded.last_seen_local_day, ''), analytics_users.last_seen_local_day),
+      last_timezone = COALESCE(NULLIF(excluded.last_timezone, ''), analytics_users.last_timezone),
+      last_path = COALESCE(NULLIF(excluded.last_path, ''), analytics_users.last_path),
+      visit_count = analytics_users.visit_count + ?,
+      demand_count = analytics_users.demand_count + ?
+  `).bind(
+    userId,
+    now,
+    now,
+    localDateTime,
+    localDay,
+    localDateTime,
+    localDay,
+    timezone,
+    path,
+    visitIncrement,
+    demandIncrement,
+    visitIncrement,
+    demandIncrement,
   ).run();
 }
 
@@ -218,6 +360,11 @@ async function clearAnalyticsData(db, target) {
   }
 
   await db.batch(statements);
+  if (target === "all") {
+    await db.prepare("DELETE FROM analytics_users").run();
+  } else {
+    await rebuildUserSummary(db);
+  }
 
   const after = await loadSummary(db);
   return buildManagementResult(before, after);
@@ -236,6 +383,7 @@ async function pruneAnalyticsData(db, target, retentionDays) {
   }
 
   await db.batch(statements);
+  await rebuildUserSummary(db);
 
   const after = await loadSummary(db);
   return {
@@ -258,9 +406,73 @@ function buildManagementResult(before, after) {
   };
 }
 
+async function rebuildUserSummary(db) {
+  await db.prepare("DELETE FROM analytics_users").run();
+  await db.prepare(`
+    INSERT INTO analytics_users (
+      user_id,
+      first_seen_at,
+      last_seen_at,
+      first_seen_local_date_time,
+      first_seen_local_day,
+      last_seen_local_date_time,
+      last_seen_local_day,
+      last_timezone,
+      last_path,
+      visit_count,
+      demand_count
+    )
+    WITH events AS (
+      SELECT user_id,
+             created_at,
+             COALESCE(NULLIF(local_date_time, ''), created_at) AS local_date_time,
+             COALESCE(NULLIF(local_day, ''), substr(local_date_time, 1, 10), substr(created_at, 1, 10)) AS local_day,
+             timezone,
+             path,
+             1 AS visit_count,
+             0 AS demand_count
+      FROM visits
+      WHERE user_id IS NOT NULL AND user_id != ''
+      UNION ALL
+      SELECT user_id,
+             created_at,
+             COALESCE(NULLIF(event_local_date_time, ''), NULLIF(query_date_time_local, ''), created_at) AS local_date_time,
+             COALESCE(NULLIF(event_local_day, ''), substr(event_local_date_time, 1, 10), substr(query_date_time_local, 1, 10), substr(created_at, 1, 10)) AS local_day,
+             timezone,
+             '' AS path,
+             0 AS visit_count,
+             1 AS demand_count
+      FROM demands
+      WHERE user_id IS NOT NULL AND user_id != ''
+    ),
+    bounds AS (
+      SELECT user_id,
+             MIN(created_at) AS first_seen_at,
+             MAX(created_at) AS last_seen_at,
+             SUM(visit_count) AS visit_count,
+             SUM(demand_count) AS demand_count
+      FROM events
+      GROUP BY user_id
+    )
+    SELECT b.user_id,
+           b.first_seen_at,
+           b.last_seen_at,
+           (SELECT local_date_time FROM events WHERE user_id = b.user_id ORDER BY created_at ASC LIMIT 1) AS first_seen_local_date_time,
+           (SELECT local_day FROM events WHERE user_id = b.user_id ORDER BY created_at ASC LIMIT 1) AS first_seen_local_day,
+           (SELECT local_date_time FROM events WHERE user_id = b.user_id ORDER BY created_at DESC LIMIT 1) AS last_seen_local_date_time,
+           (SELECT local_day FROM events WHERE user_id = b.user_id ORDER BY created_at DESC LIMIT 1) AS last_seen_local_day,
+           (SELECT timezone FROM events WHERE user_id = b.user_id AND timezone != '' ORDER BY created_at DESC LIMIT 1) AS last_timezone,
+           (SELECT path FROM events WHERE user_id = b.user_id AND path != '' ORDER BY created_at DESC LIMIT 1) AS last_path,
+           b.visit_count,
+           b.demand_count
+    FROM bounds b
+  `).run();
+}
+
 async function loadDemandSummary(db, url) {
   const periodDays = parsePeriodDays(url.searchParams.get("days"));
   const since = new Date(Date.now() - periodDays * 24 * 60 * 60 * 1000).toISOString();
+  const localDay = parseLocalDay(url.searchParams.get("localDay")) || new Date().toISOString().slice(0, 10);
 
   const [
     totals,
@@ -272,6 +484,7 @@ async function loadDemandSummary(db, url) {
     queryHours,
     queryDays,
     recentDemands,
+    users,
   ] = await Promise.all([
     loadSummary(db),
     db.prepare("SELECT COUNT(*) AS count FROM visits WHERE created_at >= ?").bind(since).first(),
@@ -335,6 +548,7 @@ async function loadDemandSummary(db, url) {
       ORDER BY id DESC
       LIMIT 10
     `).bind(since)),
+    loadUserSummary(db, since, localDay),
   ]);
 
   return {
@@ -355,6 +569,130 @@ async function loadDemandSummary(db, url) {
     queryHours: normalizeCountRows(queryHours),
     queryDays: normalizeCountRows(queryDays),
     recentDemands,
+    users,
+  };
+}
+
+async function loadUserSummary(db, since, localDay) {
+  const [totalRow, periodRow, todayNewRow, todayActiveRow, recentUsers] = await Promise.all([
+    db.prepare("SELECT COUNT(*) AS count FROM analytics_users").first(),
+    db.prepare("SELECT COUNT(*) AS count FROM analytics_users WHERE last_seen_at >= ?").bind(since).first(),
+    db.prepare("SELECT COUNT(*) AS count FROM analytics_users WHERE first_seen_local_day = ?").bind(localDay).first(),
+    db.prepare("SELECT COUNT(*) AS count FROM analytics_users WHERE last_seen_local_day = ?").bind(localDay).first(),
+    allResults(db.prepare(`
+      SELECT user_id,
+             first_seen_at,
+             first_seen_local_date_time,
+             first_seen_local_day,
+             last_seen_at,
+             last_seen_local_date_time,
+             last_seen_local_day,
+             last_timezone,
+             last_path,
+             visit_count,
+             demand_count
+      FROM analytics_users
+      ORDER BY last_seen_at DESC
+      LIMIT 20
+    `)),
+  ]);
+
+  return {
+    total: Number(totalRow?.count || 0),
+    activeInPeriod: Number(periodRow?.count || 0),
+    todayNew: Number(todayNewRow?.count || 0),
+    todayActive: Number(todayActiveRow?.count || 0),
+    localDay,
+    recentUsers: recentUsers.map((row) => ({
+      ...row,
+      visit_count: Number(row.visit_count || 0),
+      demand_count: Number(row.demand_count || 0),
+    })),
+  };
+}
+
+async function loadAnalyticsExport(db, range) {
+  const [visits, demands, users] = await Promise.all([
+    allResults(db.prepare(`
+      SELECT id,
+             created_at,
+             user_id,
+             local_date_time,
+             local_day,
+             timezone,
+             path
+      FROM visits
+      WHERE created_at >= ? AND created_at < ?
+      ORDER BY id ASC
+      LIMIT ${EXPORT_ROW_LIMIT}
+    `).bind(range.startAt, range.endAt)),
+    allResults(db.prepare(`
+      SELECT id,
+             created_at,
+             user_id,
+             timezone,
+             origin_stop,
+             origin_label,
+             destination_stop,
+             destination_label,
+             event_local_date_time,
+             event_local_day,
+             query_date_time,
+             query_date_time_local,
+             day_profile,
+             matched_line,
+             matched_departure,
+             matched_boarding_at,
+             matched_boarding_at_local,
+             matched_note
+      FROM demands
+      WHERE created_at >= ? AND created_at < ?
+      ORDER BY id ASC
+      LIMIT ${EXPORT_ROW_LIMIT}
+    `).bind(range.startAt, range.endAt)),
+    allResults(db.prepare(`
+      SELECT user_id,
+             first_seen_at,
+             first_seen_local_date_time,
+             first_seen_local_day,
+             last_seen_at,
+             last_seen_local_date_time,
+             last_seen_local_day,
+             last_timezone,
+             last_path,
+             visit_count,
+             demand_count
+      FROM analytics_users
+      WHERE first_seen_at < ? AND last_seen_at >= ?
+      ORDER BY last_seen_at DESC
+      LIMIT ${EXPORT_ROW_LIMIT}
+    `).bind(range.endAt, range.startAt)),
+  ]);
+
+  return {
+    generatedAt: new Date().toISOString(),
+    startAt: range.startAt,
+    endAt: range.endAt,
+    startDate: range.startDate,
+    endDate: range.endDate,
+    limit: EXPORT_ROW_LIMIT,
+    truncated: visits.length >= EXPORT_ROW_LIMIT || demands.length >= EXPORT_ROW_LIMIT || users.length >= EXPORT_ROW_LIMIT,
+    counts: {
+      visits: visits.length,
+      demands: demands.length,
+      users: users.length,
+    },
+    visits,
+    demands: demands.map((row) => ({
+      ...row,
+      origin_label: row.origin_label || row.origin_stop || "",
+      destination_label: row.destination_label || row.destination_stop || "",
+    })),
+    users: users.map((row) => ({
+      ...row,
+      visit_count: Number(row.visit_count || 0),
+      demand_count: Number(row.demand_count || 0),
+    })),
   };
 }
 
@@ -373,6 +711,46 @@ function parsePeriodDays(value) {
     return 30;
   }
   return Math.min(365, Math.max(1, parsed));
+}
+
+function parseExportRange(url) {
+  const startDate = parseLocalDay(url.searchParams.get("start"));
+  const endDate = parseLocalDay(url.searchParams.get("end"));
+  const startAt = parseIsoDateTime(url.searchParams.get("startAt"));
+  const endAt = parseIsoDateTime(url.searchParams.get("endAt"));
+
+  if (!startDate || !endDate || !startAt || !endAt) {
+    return { ok: false, error: "Invalid export date range" };
+  }
+  if (new Date(endAt).getTime() <= new Date(startAt).getTime()) {
+    return { ok: false, error: "Export end time must be after start time" };
+  }
+
+  return {
+    ok: true,
+    startDate,
+    endDate,
+    startAt,
+    endAt,
+  };
+}
+
+function parseIsoDateTime(value) {
+  const text = asText(value, 40);
+  if (!text) {
+    return null;
+  }
+
+  const date = new Date(text);
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+  return date.toISOString();
+}
+
+function parseLocalDay(value) {
+  const text = asText(value, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
 }
 
 function parseRetentionDays(value) {
@@ -450,6 +828,11 @@ async function readJsonBody(request) {
 
 function asText(value, maxLength) {
   return String(value || "").trim().slice(0, maxLength);
+}
+
+function asUserId(value) {
+  const text = asText(value, 80);
+  return /^[A-Za-z0-9_-]{6,80}$/.test(text) ? text : "";
 }
 
 function json(payload, status = 200) {

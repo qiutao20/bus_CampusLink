@@ -27,14 +27,16 @@
 
 - 打开页面：写入一条访问记录，并在页面底部显示累计访问量。
 - 点击“查询车次”：写入一条乘车需求，包含上车点、目标点、查询时间和匹配班次。
+- 前端会在当前浏览器 `localStorage` 里生成匿名用户 ID，用于区分用户池和统计首末次使用时间。
 - 不主动保存姓名、联系方式、IP 或 User-Agent。
-- `stats.html`：查看匿名聚合统计，包括总访问、总需求、上车点、线路、小时、日期和热门班次。
+- `stats.html`：查看匿名聚合统计，包括总访问、总需求、用户池、上车点、线路、小时、日期和热门班次，并支持按时间段导出 Excel。
 
 统计接口：
 
 - `POST /api/analytics`：写入访问或需求事件。
 - `GET /api/analytics`：返回总访问量和总需求量。
 - `GET /api/analytics?summary=demands&days=30`：返回后台页使用的聚合统计。
+- `GET /api/analytics?export=analytics&start=YYYY-MM-DD&end=YYYY-MM-DD&startAt=...&endAt=...`：返回后台页导出 Excel 所需的原始访问、查询和用户池数据，必须设置并携带 `ANALYTICS_ADMIN_TOKEN`。
 - `DELETE /api/analytics`：后台数据管理接口，可清空统计或删除保留期之前的数据，必须设置并携带 `ANALYTICS_ADMIN_TOKEN`。
 
 如果在 Cloudflare Pages 环境变量中设置了 `ANALYTICS_ADMIN_TOKEN`，聚合统计接口会要求请求头 `X-Analytics-Token`，`stats.html` 会把你输入的 token 保存在当前浏览器的 `localStorage` 中。

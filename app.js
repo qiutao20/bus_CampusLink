@@ -5,13 +5,14 @@ const EMAILJS_CONFIG = {
 };
 
 const STOP_STORAGE_KEY = "campus-link-stop-preference";
+const ANALYTICS_USER_STORAGE_KEY = "campus-link-user-id-v1";
 const INSTALL_PROMPT_STORAGE_KEY = "campus-link-install-prompt-dismissed-at-v5";
 const INSTALL_PROMPT_VISIT_COUNT_STORAGE_KEY = "campus-link-install-prompt-visit-count-v1";
 const INSTALL_PROMPT_MIN_VISITS = 2;
 const INSTALL_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 const INSTALL_PROMPT_READY_WAIT_MS = 6500;
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
-const APP_VERSION = "v16";
+const APP_VERSION = "v17";
 
 const STOPS = {
   one: {
@@ -567,6 +568,20 @@ function initializeAnalytics() {
     });
 }
 
+function getAnalyticsUserId() {
+  const storedUserId = window.localStorage.getItem(ANALYTICS_USER_STORAGE_KEY);
+  if (/^[A-Za-z0-9_-]{6,80}$/.test(storedUserId || "")) {
+    return storedUserId;
+  }
+
+  const randomPart = window.crypto?.randomUUID
+    ? window.crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  const nextUserId = `u-${randomPart}`.slice(0, 80);
+  window.localStorage.setItem(ANALYTICS_USER_STORAGE_KEY, nextUserId);
+  return nextUserId;
+}
+
 async function handleQuerySubmit(event) {
   event.preventDefault();
 
@@ -653,12 +668,20 @@ async function trackAnalytics(type, payload) {
     throw new Error("Analytics endpoint is not configured");
   }
 
+  const eventDate = new Date();
+  const enrichedPayload = {
+    ...payload,
+    userId: getAnalyticsUserId(),
+    eventLocalDateTime: formatDateTimeLocal(eventDate),
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
+  };
+
   const response = await fetch(ANALYTICS_ENDPOINT, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ type, payload }),
+    body: JSON.stringify({ type, payload: enrichedPayload }),
     cache: "no-store",
     keepalive: type === "visit",
   });

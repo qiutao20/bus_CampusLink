@@ -73,6 +73,40 @@
       <p class="stats-status" id="managementStatus"></p>
     </section>
 
+    <section class="panel stats-export" aria-label="数据导出">
+      <div class="stats-panel-head">
+        <h2>数据导出</h2>
+        <span class="stats-caption">按记录时间导出访问、查询和用户池</span>
+      </div>
+
+      <div class="stats-export-grid">
+        <label class="stats-field">
+          <span class="field-label">开始日期</span>
+          <input class="time-input" id="exportStartDate" type="date">
+        </label>
+
+        <label class="stats-field">
+          <span class="field-label">结束日期</span>
+          <input class="time-input" id="exportEndDate" type="date">
+        </label>
+
+        <button class="install-secondary-button stats-management-button" id="downloadExport" type="button">下载 Excel</button>
+      </div>
+
+      <p class="stats-status" id="exportStatus"></p>
+    </section>
+
+    <section class="panel">
+      <div class="stats-panel-head">
+        <h2>用户池</h2>
+        <span class="stats-caption">按匿名用户 ID 聚合访问和查询</span>
+      </div>
+      <div class="stats-user-summary" id="userPoolGrid" aria-label="用户池指标"></div>
+      <div class="stats-table-wrap">
+        <table class="stats-table" id="userPoolTable"></table>
+      </div>
+    </section>
+
     <section class="panel">
       <div class="stats-panel-head">
         <h2>按上车点</h2>

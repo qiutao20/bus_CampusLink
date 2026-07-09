@@ -561,6 +561,42 @@ h2 {
   margin: 0;
 }
 
+.stats-export-grid {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) minmax(140px, auto);
+  gap: 12px;
+  align-items: end;
+  margin-top: 16px;
+}
+
+.stats-user-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.stats-user-item {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: rgba(23, 63, 53, 0.06);
+}
+
+.stats-user-item span,
+.stats-user-item small {
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.stats-user-item strong {
+  color: var(--brand);
+  font-size: 1.45rem;
+  line-height: 1;
+}
+
 .stats-status,
 .stats-caption,
 .stats-empty,
@@ -737,7 +773,9 @@ h2 {
 
   .stats-controls,
   .stats-management-grid,
+  .stats-export-grid,
   .stats-metrics,
+  .stats-user-summary,
   .stats-hour-bars {
     grid-template-columns: 1fr;
   }
