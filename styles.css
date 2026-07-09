@@ -78,6 +78,10 @@ textarea {
   align-items: flex-start;
 }
 
+.hero-head > div:first-child {
+  min-width: 0;
+}
+
 h1,
 h2 {
   margin: 0;
@@ -85,7 +89,7 @@ h2 {
 }
 
 h1 {
-  margin-top: 8px;
+  margin-top: 0;
   font-size: clamp(2rem, 6vw, 2.8rem);
 }
 
@@ -112,6 +116,7 @@ h2 {
 }
 
 .clock-card {
+  flex: 0 0 auto;
   min-width: 150px;
   padding: 16px 18px;
   border-radius: var(--radius-lg);
@@ -685,14 +690,29 @@ h2 {
     padding: 18px;
   }
 
-  .hero-head,
   .next-top,
   .timeline-head {
     flex-direction: column;
   }
 
+  .hero-head {
+    gap: 12px;
+  }
+
   .clock-card {
-    width: 100%;
+    min-width: 108px;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+  }
+
+  .clock-time {
+    font-size: 1.55rem;
+  }
+
+  .clock-date {
+    font-size: 0.78rem;
+    line-height: 1.35;
+    white-space: nowrap;
   }
 
   .stats-controls,
