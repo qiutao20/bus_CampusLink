@@ -11,7 +11,7 @@ const INSTALL_PROMPT_MIN_VISITS = 2;
 const INSTALL_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 const INSTALL_PROMPT_READY_WAIT_MS = 6500;
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
-const APP_VERSION = "v13";
+const APP_VERSION = "v15";
 
 const STOPS = {
   one: {
@@ -931,7 +931,7 @@ function renderEmptyResult() {
   elements.selectedStopLabel.textContent = `${STOPS[state.selectedStop].label}待查询`;
   elements.nextDayLabel.textContent = "--";
   elements.nextTime.textContent = "--:--";
-  elements.nextLineLabel.textContent = "选择上车点和时间后点击查询";
+  elements.nextLineLabel.textContent = "选择从哪上车和时间后点击查询";
   elements.waitText.textContent = "查询后会显示最近一班。";
   elements.tripMeta.hidden = true;
   elements.tripMeta.textContent = "";
@@ -955,7 +955,7 @@ function renderMainTrip(queryDate, stopId) {
     elements.nextDayLabel.textContent = "--";
     elements.nextTime.textContent = "--:--";
     elements.nextLineLabel.textContent = "未来 14 天没有匹配班次";
-    elements.waitText.textContent = "请切换上车点或调整查询时间。";
+    elements.waitText.textContent = "请切换从哪上车或调整查询时间。";
     elements.tripMeta.hidden = true;
     elements.tripMeta.textContent = "";
     elements.secondaryTrip.textContent = "";
