@@ -11,7 +11,7 @@ const INSTALL_PROMPT_MIN_VISITS = 2;
 const INSTALL_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 const INSTALL_PROMPT_READY_WAIT_MS = 6500;
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
-const APP_VERSION = "v12";
+const APP_VERSION = "v13";
 
 const STOPS = {
   one: {
@@ -553,7 +553,7 @@ function initializeAnalytics() {
   })
     .then((payload) => {
       if (Number.isFinite(payload.visitCount)) {
-        elements.visitCounter.textContent = `累计访问量：${payload.visitCount} 次 · ${APP_VERSION}`;
+        elements.visitCounter.textContent = `累计访问量：${payload.visitCount} · ${APP_VERSION}`;
         elements.visitCounter.hidden = false;
         return;
       }
