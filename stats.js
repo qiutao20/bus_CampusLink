@@ -290,6 +290,10 @@ function renderUserPool(users) {
     { header: "用户 ID", value: (row) => row.user_id },
     { header: "首次使用", value: (row) => formatUserDateTime(row.first_seen_local_date_time || row.first_seen_at) },
     { header: "最后使用", value: (row) => formatUserDateTime(row.last_seen_local_date_time || row.last_seen_at) },
+    { header: "设备", value: (row) => row.last_device_type },
+    { header: "浏览器", value: (row) => row.last_browser_type },
+    { header: "系统", value: (row) => row.last_os_type },
+    { header: "访问方式", value: (row) => row.last_access_mode },
     { header: "访问", value: (row) => formatNumber(row.visit_count), align: "right" },
     { header: "查询", value: (row) => formatNumber(row.demand_count), align: "right" },
   ], users.recentUsers || []);
@@ -512,7 +516,7 @@ function buildAnalyticsWorkbook(data) {
     {
       name: "访问记录",
       rows: [
-        ["ID", "用户ID", "记录时间", "本地时间", "本地日期", "时区", "路径"],
+        ["ID", "用户ID", "记录时间", "本地时间", "本地日期", "时区", "设备类型", "浏览器类型", "操作系统类型", "访问方式", "路径"],
         ...(data.visits || []).map((row) => [
           row.id,
           row.user_id,
@@ -520,6 +524,10 @@ function buildAnalyticsWorkbook(data) {
           row.local_date_time,
           row.local_day,
           row.timezone,
+          row.device_type,
+          row.browser_type,
+          row.os_type,
+          row.access_mode,
           row.path,
         ]),
       ],
@@ -527,7 +535,7 @@ function buildAnalyticsWorkbook(data) {
     {
       name: "查询需求",
       rows: [
-        ["ID", "用户ID", "记录时间", "事件本地时间", "上车点", "目的地", "查询时间", "查询本地时间", "运行日", "匹配线路", "发车", "上车时间", "上车本地时间", "备注", "时区"],
+        ["ID", "用户ID", "记录时间", "事件本地时间", "上车点", "目的地", "查询时间", "查询本地时间", "运行日", "匹配线路", "发车", "上车时间", "上车本地时间", "备注", "时区", "设备类型", "浏览器类型", "操作系统类型", "访问方式"],
         ...(data.demands || []).map((row) => [
           row.id,
           row.user_id,
@@ -544,13 +552,17 @@ function buildAnalyticsWorkbook(data) {
           row.matched_boarding_at_local,
           row.matched_note,
           row.timezone,
+          row.device_type,
+          row.browser_type,
+          row.os_type,
+          row.access_mode,
         ]),
       ],
     },
     {
       name: "用户池",
       rows: [
-        ["用户ID", "首次使用", "首次本地时间", "首次本地日期", "最后使用", "最后本地时间", "最后本地日期", "访问数", "查询数", "最近路径", "最近时区"],
+        ["用户ID", "首次使用", "首次本地时间", "首次本地日期", "最后使用", "最后本地时间", "最后本地日期", "访问数", "查询数", "最近路径", "最近时区", "最近设备类型", "最近浏览器类型", "最近操作系统类型", "最近访问方式"],
         ...(data.users || []).map((row) => [
           row.user_id,
           row.first_seen_at,
@@ -563,6 +575,10 @@ function buildAnalyticsWorkbook(data) {
           row.demand_count,
           row.last_path,
           row.last_timezone,
+          row.last_device_type,
+          row.last_browser_type,
+          row.last_os_type,
+          row.last_access_mode,
         ]),
       ],
     },

@@ -135,7 +135,11 @@ async function ensureSchema(db) {
         local_day TEXT,
         path TEXT,
         user_id TEXT,
-        timezone TEXT
+        timezone TEXT,
+        device_type TEXT,
+        browser_type TEXT,
+        os_type TEXT,
+        access_mode TEXT
       )
     `),
     db.prepare(`
@@ -144,6 +148,10 @@ async function ensureSchema(db) {
         created_at TEXT NOT NULL,
         user_id TEXT,
         timezone TEXT,
+        device_type TEXT,
+        browser_type TEXT,
+        os_type TEXT,
+        access_mode TEXT,
         origin_stop TEXT,
         origin_label TEXT,
         destination_stop TEXT,
@@ -171,6 +179,10 @@ async function ensureSchema(db) {
         last_seen_local_day TEXT,
         last_timezone TEXT,
         last_path TEXT,
+        last_device_type TEXT,
+        last_browser_type TEXT,
+        last_os_type TEXT,
+        last_access_mode TEXT,
         visit_count INTEGER NOT NULL DEFAULT 0,
         demand_count INTEGER NOT NULL DEFAULT 0
       )
@@ -183,10 +195,22 @@ async function ensureSchema(db) {
 async function ensureColumns(db) {
   await addColumnIfMissing(db, "visits", "user_id", "user_id TEXT");
   await addColumnIfMissing(db, "visits", "timezone", "timezone TEXT");
+  await addColumnIfMissing(db, "visits", "device_type", "device_type TEXT");
+  await addColumnIfMissing(db, "visits", "browser_type", "browser_type TEXT");
+  await addColumnIfMissing(db, "visits", "os_type", "os_type TEXT");
+  await addColumnIfMissing(db, "visits", "access_mode", "access_mode TEXT");
   await addColumnIfMissing(db, "demands", "user_id", "user_id TEXT");
   await addColumnIfMissing(db, "demands", "timezone", "timezone TEXT");
+  await addColumnIfMissing(db, "demands", "device_type", "device_type TEXT");
+  await addColumnIfMissing(db, "demands", "browser_type", "browser_type TEXT");
+  await addColumnIfMissing(db, "demands", "os_type", "os_type TEXT");
+  await addColumnIfMissing(db, "demands", "access_mode", "access_mode TEXT");
   await addColumnIfMissing(db, "demands", "event_local_date_time", "event_local_date_time TEXT");
   await addColumnIfMissing(db, "demands", "event_local_day", "event_local_day TEXT");
+  await addColumnIfMissing(db, "analytics_users", "last_device_type", "last_device_type TEXT");
+  await addColumnIfMissing(db, "analytics_users", "last_browser_type", "last_browser_type TEXT");
+  await addColumnIfMissing(db, "analytics_users", "last_os_type", "last_os_type TEXT");
+  await addColumnIfMissing(db, "analytics_users", "last_access_mode", "last_access_mode TEXT");
 }
 
 async function addColumnIfMissing(db, tableName, columnName, definition) {
@@ -203,10 +227,22 @@ async function recordVisit(db, payload) {
   const userId = asUserId(payload.userId);
   const timezone = asText(payload.timezone, 64);
   const path = asText(payload.path, 180);
+  const clientContext = getClientContext(payload);
 
   await db.prepare(`
-    INSERT INTO visits (created_at, local_date_time, local_day, path, user_id, timezone)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO visits (
+      created_at,
+      local_date_time,
+      local_day,
+      path,
+      user_id,
+      timezone,
+      device_type,
+      browser_type,
+      os_type,
+      access_mode
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).bind(
     new Date().toISOString(),
     localDateTime,
@@ -214,6 +250,10 @@ async function recordVisit(db, payload) {
     path,
     userId,
     timezone,
+    clientContext.deviceType,
+    clientContext.browserType,
+    clientContext.osType,
+    clientContext.accessMode,
   ).run();
 
   await recordUserActivity(db, {
@@ -222,6 +262,7 @@ async function recordVisit(db, payload) {
     localDateTime,
     timezone,
     path,
+    ...clientContext,
   });
 }
 
@@ -230,12 +271,17 @@ async function recordDemand(db, payload) {
   const userId = asUserId(payload.userId);
   const timezone = asText(payload.timezone, 64);
   const eventLocalDateTime = asText(payload.eventLocalDateTime, 32);
+  const clientContext = getClientContext(payload);
 
   await db.prepare(`
     INSERT INTO demands (
       created_at,
       user_id,
       timezone,
+      device_type,
+      browser_type,
+      os_type,
+      access_mode,
       origin_stop,
       origin_label,
       destination_stop,
@@ -251,11 +297,15 @@ async function recordDemand(db, payload) {
       matched_boarding_at_local,
       matched_note
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).bind(
     new Date().toISOString(),
     userId,
     timezone,
+    clientContext.deviceType,
+    clientContext.browserType,
+    clientContext.osType,
+    clientContext.accessMode,
     asText(payload.originStop, 24),
     asText(payload.originLabel, 24),
     asText(payload.destinationStop, 24),
@@ -277,6 +327,7 @@ async function recordDemand(db, payload) {
     eventType: "demand",
     localDateTime: eventLocalDateTime,
     timezone,
+    ...clientContext,
   });
 }
 
@@ -291,6 +342,7 @@ async function recordUserActivity(db, payload) {
   const localDay = localDateTime.slice(0, 10);
   const timezone = asText(payload.timezone, 64);
   const path = asText(payload.path, 180);
+  const clientContext = getClientContext(payload);
   const visitIncrement = payload.eventType === "visit" ? 1 : 0;
   const demandIncrement = payload.eventType === "demand" ? 1 : 0;
 
@@ -305,16 +357,24 @@ async function recordUserActivity(db, payload) {
       last_seen_local_day,
       last_timezone,
       last_path,
+      last_device_type,
+      last_browser_type,
+      last_os_type,
+      last_access_mode,
       visit_count,
       demand_count
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(user_id) DO UPDATE SET
       last_seen_at = excluded.last_seen_at,
       last_seen_local_date_time = COALESCE(NULLIF(excluded.last_seen_local_date_time, ''), analytics_users.last_seen_local_date_time),
       last_seen_local_day = COALESCE(NULLIF(excluded.last_seen_local_day, ''), analytics_users.last_seen_local_day),
       last_timezone = COALESCE(NULLIF(excluded.last_timezone, ''), analytics_users.last_timezone),
       last_path = COALESCE(NULLIF(excluded.last_path, ''), analytics_users.last_path),
+      last_device_type = COALESCE(NULLIF(excluded.last_device_type, ''), analytics_users.last_device_type),
+      last_browser_type = COALESCE(NULLIF(excluded.last_browser_type, ''), analytics_users.last_browser_type),
+      last_os_type = COALESCE(NULLIF(excluded.last_os_type, ''), analytics_users.last_os_type),
+      last_access_mode = COALESCE(NULLIF(excluded.last_access_mode, ''), analytics_users.last_access_mode),
       visit_count = analytics_users.visit_count + ?,
       demand_count = analytics_users.demand_count + ?
   `).bind(
@@ -327,11 +387,24 @@ async function recordUserActivity(db, payload) {
     localDay,
     timezone,
     path,
+    clientContext.deviceType,
+    clientContext.browserType,
+    clientContext.osType,
+    clientContext.accessMode,
     visitIncrement,
     demandIncrement,
     visitIncrement,
     demandIncrement,
   ).run();
+}
+
+function getClientContext(payload) {
+  return {
+    deviceType: asAnalyticsCategory(payload.deviceType, 24),
+    browserType: asAnalyticsCategory(payload.browserType, 32),
+    osType: asAnalyticsCategory(payload.osType, 32),
+    accessMode: asAnalyticsCategory(payload.accessMode, 32),
+  };
 }
 
 async function loadSummary(db) {
@@ -419,6 +492,10 @@ async function rebuildUserSummary(db) {
       last_seen_local_day,
       last_timezone,
       last_path,
+      last_device_type,
+      last_browser_type,
+      last_os_type,
+      last_access_mode,
       visit_count,
       demand_count
     )
@@ -429,6 +506,10 @@ async function rebuildUserSummary(db) {
              COALESCE(NULLIF(local_day, ''), substr(local_date_time, 1, 10), substr(created_at, 1, 10)) AS local_day,
              timezone,
              path,
+             device_type,
+             browser_type,
+             os_type,
+             access_mode,
              1 AS visit_count,
              0 AS demand_count
       FROM visits
@@ -440,6 +521,10 @@ async function rebuildUserSummary(db) {
              COALESCE(NULLIF(event_local_day, ''), substr(event_local_date_time, 1, 10), substr(query_date_time_local, 1, 10), substr(created_at, 1, 10)) AS local_day,
              timezone,
              '' AS path,
+             device_type,
+             browser_type,
+             os_type,
+             access_mode,
              0 AS visit_count,
              1 AS demand_count
       FROM demands
@@ -463,6 +548,10 @@ async function rebuildUserSummary(db) {
            (SELECT local_day FROM events WHERE user_id = b.user_id ORDER BY created_at DESC LIMIT 1) AS last_seen_local_day,
            (SELECT timezone FROM events WHERE user_id = b.user_id AND timezone != '' ORDER BY created_at DESC LIMIT 1) AS last_timezone,
            (SELECT path FROM events WHERE user_id = b.user_id AND path != '' ORDER BY created_at DESC LIMIT 1) AS last_path,
+           (SELECT device_type FROM events WHERE user_id = b.user_id AND device_type != '' ORDER BY created_at DESC LIMIT 1) AS last_device_type,
+           (SELECT browser_type FROM events WHERE user_id = b.user_id AND browser_type != '' ORDER BY created_at DESC LIMIT 1) AS last_browser_type,
+           (SELECT os_type FROM events WHERE user_id = b.user_id AND os_type != '' ORDER BY created_at DESC LIMIT 1) AS last_os_type,
+           (SELECT access_mode FROM events WHERE user_id = b.user_id AND access_mode != '' ORDER BY created_at DESC LIMIT 1) AS last_access_mode,
            b.visit_count,
            b.demand_count
     FROM bounds b
@@ -589,6 +678,10 @@ async function loadUserSummary(db, since, localDay) {
              last_seen_local_day,
              last_timezone,
              last_path,
+             last_device_type,
+             last_browser_type,
+             last_os_type,
+             last_access_mode,
              visit_count,
              demand_count
       FROM analytics_users
@@ -620,6 +713,10 @@ async function loadAnalyticsExport(db, range) {
              local_date_time,
              local_day,
              timezone,
+             device_type,
+             browser_type,
+             os_type,
+             access_mode,
              path
       FROM visits
       WHERE created_at >= ? AND created_at < ?
@@ -631,6 +728,10 @@ async function loadAnalyticsExport(db, range) {
              created_at,
              user_id,
              timezone,
+             device_type,
+             browser_type,
+             os_type,
+             access_mode,
              origin_stop,
              origin_label,
              destination_stop,
@@ -660,6 +761,10 @@ async function loadAnalyticsExport(db, range) {
              last_seen_local_day,
              last_timezone,
              last_path,
+             last_device_type,
+             last_browser_type,
+             last_os_type,
+             last_access_mode,
              visit_count,
              demand_count
       FROM analytics_users
@@ -828,6 +933,10 @@ async function readJsonBody(request) {
 
 function asText(value, maxLength) {
   return String(value || "").trim().slice(0, maxLength);
+}
+
+function asAnalyticsCategory(value, maxLength) {
+  return asText(value, maxLength).replace(/[^A-Za-z0-9 _./+-]/g, "");
 }
 
 function asUserId(value) {

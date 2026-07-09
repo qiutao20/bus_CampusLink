@@ -12,7 +12,7 @@ const INSTALL_PROMPT_MIN_VISITS = 2;
 const INSTALL_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 const INSTALL_PROMPT_READY_WAIT_MS = 6500;
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
-const APP_VERSION = "v17";
+const APP_VERSION = "v18";
 
 const STOPS = {
   one: {
@@ -582,6 +582,89 @@ function getAnalyticsUserId() {
   return nextUserId;
 }
 
+function getClientContext() {
+  return {
+    deviceType: getDeviceType(),
+    browserType: getBrowserType(),
+    osType: getOsType(),
+    accessMode: getAccessMode(),
+  };
+}
+
+function getDeviceType() {
+  const userAgent = window.navigator.userAgent || "";
+  const userAgentData = window.navigator.userAgentData;
+
+  if (/ipad|tablet/i.test(userAgent) || (window.navigator.platform === "MacIntel" && window.navigator.maxTouchPoints > 1)) {
+    return "tablet";
+  }
+  if (userAgentData?.mobile || /mobile|iphone|ipod|android.*mobile/i.test(userAgent)) {
+    return "mobile";
+  }
+  if (/android/i.test(userAgent)) {
+    return "tablet";
+  }
+  return "desktop";
+}
+
+function getBrowserType() {
+  const userAgent = window.navigator.userAgent || "";
+  const brands = window.navigator.userAgentData?.brands || [];
+  const brandNames = brands.map((brand) => brand.brand).join(" ");
+
+  if (/micromessenger/i.test(userAgent)) {
+    return "WeChat";
+  }
+  if (/edg\\//i.test(userAgent) || /Microsoft Edge/i.test(brandNames)) {
+    return "Edge";
+  }
+  if (/firefox|fxios/i.test(userAgent)) {
+    return "Firefox";
+  }
+  if (/crios|chrome|chromium/i.test(userAgent) || /Google Chrome|Chromium/i.test(brandNames)) {
+    return "Chrome";
+  }
+  if (/safari/i.test(userAgent)) {
+    return "Safari";
+  }
+  return "unknown";
+}
+
+function getOsType() {
+  const userAgent = window.navigator.userAgent || "";
+  const platform = window.navigator.userAgentData?.platform || window.navigator.platform || "";
+
+  if (/iphone|ipad|ipod/i.test(userAgent) || (platform === "MacIntel" && window.navigator.maxTouchPoints > 1)) {
+    return "iOS";
+  }
+  if (/android/i.test(userAgent) || /Android/i.test(platform)) {
+    return "Android";
+  }
+  if (/win/i.test(platform) || /windows/i.test(userAgent)) {
+    return "Windows";
+  }
+  if (/mac/i.test(platform) || /mac os/i.test(userAgent)) {
+    return "macOS";
+  }
+  if (/linux/i.test(platform) || /linux/i.test(userAgent)) {
+    return "Linux";
+  }
+  return "unknown";
+}
+
+function getAccessMode() {
+  if (window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true) {
+    return "pwa";
+  }
+  if (window.matchMedia("(display-mode: fullscreen)").matches) {
+    return "fullscreen";
+  }
+  if (window.matchMedia("(display-mode: minimal-ui)").matches) {
+    return "minimal-ui";
+  }
+  return "browser";
+}
+
 async function handleQuerySubmit(event) {
   event.preventDefault();
 
@@ -674,6 +757,7 @@ async function trackAnalytics(type, payload) {
     userId: getAnalyticsUserId(),
     eventLocalDateTime: formatDateTimeLocal(eventDate),
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
+    ...getClientContext(),
   };
 
   const response = await fetch(ANALYTICS_ENDPOINT, {
