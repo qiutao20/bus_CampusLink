@@ -35,12 +35,30 @@
 - `POST /api/analytics`：写入访问或需求事件。
 - `GET /api/analytics`：返回总访问量和总需求量。
 - `GET /api/analytics?summary=demands&days=30`：返回后台页使用的聚合统计。
+- `DELETE /api/analytics`：后台数据管理接口，可清空统计或删除保留期之前的数据，必须设置并携带 `ANALYTICS_ADMIN_TOKEN`。
 
 如果在 Cloudflare Pages 环境变量中设置了 `ANALYTICS_ADMIN_TOKEN`，聚合统计接口会要求请求头 `X-Analytics-Token`，`stats.html` 会把你输入的 token 保存在当前浏览器的 `localStorage` 中。
+
+正式上线前清除测试数据：
+
+1. 确认 Cloudflare Pages 已设置 `ANALYTICS_ADMIN_TOKEN` 并重新部署。
+2. 打开 `/stats` 或 `/stats.html`。
+3. 在“后台 Token”中输入 token。
+4. 在“数据管理”里选择“访问和需求”，点击“清空所选数据”，按提示输入确认文字。
+
+也可以在 Cloudflare D1 控制台手动执行：
+
+```sql
+DELETE FROM visits;
+DELETE FROM demands;
+DELETE FROM sqlite_sequence WHERE name IN ('visits', 'demands');
+```
 
 ## Cloudflare Pages 免费部署步骤
 
 推荐使用 Cloudflare Pages + Pages Functions + D1。GitHub Pages 只能托管静态页面，不能直接写入统计数据库。
+
+> 注意：不要在 Cloudflare 的 Worker 构建里使用 `npx wrangler deploy` 部署本仓库。本项目的后端接口使用 `functions/api/analytics.js`，这是 Cloudflare Pages Functions 目录约定；`npx wrangler deploy` 会按 Worker 项目处理，容易出现 “A Worker named ... already exists” 或接口没有被部署的问题。
 
 ### 1. 准备 GitHub 仓库
 
@@ -66,6 +84,26 @@
    - Build command: 留空
    - Build output directory: `.`
 6. 点击部署。
+
+如果你已经创建成了 Worker 项目，并且日志里出现：
+
+```text
+Executing user deploy command: npx wrangler deploy
+✘ [ERROR] A Worker named "buscampuslink" already exists
+```
+
+解决方式是重新创建或切换到 Pages 项目：
+
+1. 进入 `Workers & Pages`。
+2. 选择 `Create` -> `Pages` -> `Connect to Git`，选择这个 GitHub 仓库。
+3. 构建设置保持 `Framework preset: None`、`Build command: 留空`、`Build output directory: .`。
+4. 不要把部署命令设置为 `npx wrangler deploy`。
+
+如果当前 Cloudflare 界面强制要求填写 `Deploy command`，请把默认的 `npx wrangler deploy` 改成：
+
+```bash
+npx wrangler pages deploy . --project-name buscampuslink
+```
 
 ### 3. 创建 D1 数据库并绑定
 

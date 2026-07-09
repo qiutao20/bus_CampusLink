@@ -45,6 +45,34 @@
 
     <section class="stats-metrics" id="summaryGrid" aria-label="核心指标"></section>
 
+    <section class="panel stats-management" aria-label="数据管理">
+      <div class="stats-panel-head">
+        <h2>数据管理</h2>
+        <span class="stats-caption">清理测试数据或按保留期裁剪记录</span>
+      </div>
+
+      <div class="stats-management-grid">
+        <label class="stats-field">
+          <span class="field-label">数据范围</span>
+          <select class="time-input" id="manageTarget">
+            <option value="all">访问和需求</option>
+            <option value="visits">仅访问</option>
+            <option value="demands">仅需求</option>
+          </select>
+        </label>
+
+        <label class="stats-field">
+          <span class="field-label">保留天数</span>
+          <input class="time-input" id="retentionDays" type="number" min="1" max="3650" step="1" value="30" inputmode="numeric">
+        </label>
+
+        <button class="install-secondary-button stats-management-button" id="pruneData" type="button">删除旧数据</button>
+        <button class="query-submit-button stats-management-button" id="clearData" type="button">清空所选数据</button>
+      </div>
+
+      <p class="stats-status" id="managementStatus"></p>
+    </section>
+
     <section class="panel">
       <div class="stats-panel-head">
         <h2>按上车点</h2>

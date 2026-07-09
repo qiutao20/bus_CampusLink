@@ -6,6 +6,11 @@ const elements = {
   tokenInput: document.getElementById("tokenInput"),
   refreshStats: document.getElementById("refreshStats"),
   statusText: document.getElementById("statusText"),
+  manageTarget: document.getElementById("manageTarget"),
+  retentionDays: document.getElementById("retentionDays"),
+  pruneData: document.getElementById("pruneData"),
+  clearData: document.getElementById("clearData"),
+  managementStatus: document.getElementById("managementStatus"),
   summaryGrid: document.getElementById("summaryGrid"),
   originBars: document.getElementById("originBars"),
   lineBars: document.getElementById("lineBars"),
@@ -20,6 +25,8 @@ const numberFormat = new Intl.NumberFormat("zh-CN");
 elements.tokenInput.value = window.localStorage.getItem(TOKEN_STORAGE_KEY) || "";
 elements.refreshStats.addEventListener("click", loadStats);
 elements.daysSelect.addEventListener("change", loadStats);
+elements.pruneData.addEventListener("click", handlePruneData);
+elements.clearData.addEventListener("click", handleClearData);
 elements.tokenInput.addEventListener("keydown", (event) => {
   if (event.key === "Enter") {
     loadStats();
@@ -54,14 +61,8 @@ async function fetchStats() {
   url.searchParams.set("summary", "demands");
   url.searchParams.set("days", elements.daysSelect.value);
 
-  const headers = {};
-  const token = elements.tokenInput.value.trim();
-  if (token) {
-    headers["X-Analytics-Token"] = token;
-  }
-
   const response = await fetch(url, {
-    headers,
+    headers: getAdminHeaders(),
     cache: "no-store",
   });
   const data = await response.json().catch(() => ({}));
@@ -71,6 +72,94 @@ async function fetchStats() {
   }
   if (!response.ok || data.ok === false) {
     throw new Error(data.error || `统计接口返回 ${response.status}`);
+  }
+
+  return data;
+}
+
+async function handleClearData() {
+  const target = elements.manageTarget.value;
+  const targetLabel = getTargetLabel(target);
+  const confirmation = window.prompt(`输入“清空统计”确认清空${targetLabel}。`);
+
+  if (confirmation !== "清空统计") {
+    setManagementStatus("已取消清空操作。");
+    return;
+  }
+
+  await runManagementAction({
+    action: "clear",
+    target,
+    confirmation,
+  });
+}
+
+async function handlePruneData() {
+  const target = elements.manageTarget.value;
+  const targetLabel = getTargetLabel(target);
+  const retentionDays = Number.parseInt(elements.retentionDays.value, 10);
+
+  if (!Number.isFinite(retentionDays) || retentionDays < 1) {
+    setManagementStatus("保留天数需要大于等于 1。");
+    return;
+  }
+
+  const confirmation = window.prompt(`输入“删除旧数据”确认${targetLabel}只保留最近 ${retentionDays} 天。`);
+  if (confirmation !== "删除旧数据") {
+    setManagementStatus("已取消删除旧数据操作。");
+    return;
+  }
+
+  await runManagementAction({
+    action: "prune",
+    target,
+    retentionDays,
+    confirmation,
+  });
+}
+
+async function runManagementAction(payload) {
+  const token = elements.tokenInput.value.trim();
+  if (!token) {
+    setManagementStatus("需要先填写后台 Token。");
+    return;
+  }
+
+  setManagementLoading(true);
+  setManagementStatus("正在处理数据...");
+
+  try {
+    const data = await deleteAnalyticsData(payload);
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    setManagementStatus(formatManagementResult(data));
+    await loadStats();
+  } catch (error) {
+    setManagementStatus(error.message || "数据管理操作失败。");
+  } finally {
+    setManagementLoading(false);
+  }
+}
+
+async function deleteAnalyticsData(payload) {
+  const response = await fetch(new URL(ANALYTICS_ENDPOINT, window.location.href), {
+    method: "DELETE",
+    headers: {
+      "Content-Type": "application/json",
+      ...getAdminHeaders(),
+    },
+    body: JSON.stringify(payload),
+    cache: "no-store",
+  });
+  const data = await response.json().catch(() => ({}));
+
+  if (response.status === 401) {
+    throw new Error("需要填写正确的后台 Token。");
+  }
+  if (response.status === 403) {
+    throw new Error("需要先在 Cloudflare Pages 设置 ANALYTICS_ADMIN_TOKEN。");
+  }
+  if (!response.ok || data.ok === false) {
+    throw new Error(data.error || `数据管理接口返回 ${response.status}`);
   }
 
   return data;
@@ -225,8 +314,28 @@ function setLoading(isLoading) {
   elements.refreshStats.textContent = isLoading ? "加载中" : "刷新";
 }
 
+function setManagementLoading(isLoading) {
+  elements.pruneData.disabled = isLoading;
+  elements.clearData.disabled = isLoading;
+  elements.pruneData.textContent = isLoading ? "处理中" : "删除旧数据";
+  elements.clearData.textContent = isLoading ? "处理中" : "清空所选数据";
+}
+
 function setStatus(message) {
   elements.statusText.textContent = message;
+}
+
+function setManagementStatus(message) {
+  elements.managementStatus.textContent = message;
+}
+
+function getAdminHeaders() {
+  const headers = {};
+  const token = elements.tokenInput.value.trim();
+  if (token) {
+    headers["X-Analytics-Token"] = token;
+  }
+  return headers;
 }
 
 function clear(element) {
@@ -268,4 +377,24 @@ function formatDateTime(value) {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function formatManagementResult(data) {
+  const deletedVisits = data.deleted?.visits || 0;
+  const deletedDemands = data.deleted?.demands || 0;
+  const totalVisits = data.totals?.visits || 0;
+  const totalDemands = data.totals?.demands || 0;
+  const cutoffText = data.cutoff ? `，删除 ${formatDateTime(data.cutoff)} 之前的数据` : "";
+
+  return `已完成：删除访问 ${formatNumber(deletedVisits)} 条、需求 ${formatNumber(deletedDemands)} 条${cutoffText}。当前剩余访问 ${formatNumber(totalVisits)} 条、需求 ${formatNumber(totalDemands)} 条。`;
+}
+
+function getTargetLabel(target) {
+  if (target === "visits") {
+    return "访问数据";
+  }
+  if (target === "demands") {
+    return "需求数据";
+  }
+  return "访问和需求数据";
 }

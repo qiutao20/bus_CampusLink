@@ -547,6 +547,20 @@ h2 {
   margin: 0;
 }
 
+.stats-management-grid {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(130px, 0.8fr) minmax(140px, auto) minmax(150px, auto);
+  gap: 12px;
+  align-items: end;
+  margin-top: 16px;
+}
+
+.stats-management-button {
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+}
+
 .stats-status,
 .stats-caption,
 .stats-empty,
@@ -722,6 +736,7 @@ h2 {
   }
 
   .stats-controls,
+  .stats-management-grid,
   .stats-metrics,
   .stats-hour-bars {
     grid-template-columns: 1fr;

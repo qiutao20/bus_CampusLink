@@ -2,9 +2,12 @@ const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "no-store",
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+  "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Analytics-Token",
 };
+
+const CLEAR_CONFIRMATION = "清空统计";
+const PRUNE_CONFIRMATION = "删除旧数据";
 
 export async function onRequest(context) {
   const { request, env } = context;
@@ -33,6 +36,10 @@ export async function onRequest(context) {
     return json({ ok: true, ...(await loadSummary(env.CAMPUSLINK_DB)) });
   }
 
+  if (request.method === "DELETE") {
+    return handleDataManagement(request, env.CAMPUSLINK_DB, env);
+  }
+
   if (request.method !== "POST") {
     return json({ ok: false, error: "Method not allowed" }, 405);
   }
@@ -49,6 +56,58 @@ export async function onRequest(context) {
   }
 
   return json({ ok: true, ...(await loadSummary(env.CAMPUSLINK_DB)) });
+}
+
+async function handleDataManagement(request, db, env) {
+  const authorization = requireConfiguredAdminToken(request, env);
+  if (!authorization.ok) {
+    return json({ ok: false, error: authorization.error }, authorization.status);
+  }
+
+  const body = await readJsonBody(request);
+  if (!body) {
+    return json({ ok: false, error: "Invalid data management request" }, 400);
+  }
+
+  const action = asText(body.action, 24);
+  const target = parseDataTarget(body.target);
+
+  if (!target) {
+    return json({ ok: false, error: "Invalid data management target" }, 400);
+  }
+
+  if (action === "clear") {
+    if (asText(body.confirmation, 24) !== CLEAR_CONFIRMATION) {
+      return json({ ok: false, error: "Clear confirmation is required" }, 400);
+    }
+
+    return json({
+      ok: true,
+      action,
+      target,
+      ...(await clearAnalyticsData(db, target)),
+    });
+  }
+
+  if (action === "prune") {
+    const retentionDays = parseRetentionDays(body.retentionDays);
+    if (!retentionDays) {
+      return json({ ok: false, error: "Invalid retention days" }, 400);
+    }
+    if (asText(body.confirmation, 24) !== PRUNE_CONFIRMATION) {
+      return json({ ok: false, error: "Prune confirmation is required" }, 400);
+    }
+
+    return json({
+      ok: true,
+      action,
+      target,
+      retentionDays,
+      ...(await pruneAnalyticsData(db, target, retentionDays)),
+    });
+  }
+
+  return json({ ok: false, error: "Invalid data management action" }, 400);
 }
 
 async function ensureSchema(db) {
@@ -142,6 +201,60 @@ async function loadSummary(db) {
   return {
     visitCount: Number(visitRow?.count || 0),
     demandCount: Number(demandRow?.count || 0),
+  };
+}
+
+async function clearAnalyticsData(db, target) {
+  const before = await loadSummary(db);
+  const statements = [];
+
+  if (includesTarget(target, "visits")) {
+    statements.push(db.prepare("DELETE FROM visits"));
+    statements.push(db.prepare("DELETE FROM sqlite_sequence WHERE name = 'visits'"));
+  }
+  if (includesTarget(target, "demands")) {
+    statements.push(db.prepare("DELETE FROM demands"));
+    statements.push(db.prepare("DELETE FROM sqlite_sequence WHERE name = 'demands'"));
+  }
+
+  await db.batch(statements);
+
+  const after = await loadSummary(db);
+  return buildManagementResult(before, after);
+}
+
+async function pruneAnalyticsData(db, target, retentionDays) {
+  const before = await loadSummary(db);
+  const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
+  const statements = [];
+
+  if (includesTarget(target, "visits")) {
+    statements.push(db.prepare("DELETE FROM visits WHERE created_at < ?").bind(cutoff));
+  }
+  if (includesTarget(target, "demands")) {
+    statements.push(db.prepare("DELETE FROM demands WHERE created_at < ?").bind(cutoff));
+  }
+
+  await db.batch(statements);
+
+  const after = await loadSummary(db);
+  return {
+    cutoff,
+    ...buildManagementResult(before, after),
+  };
+}
+
+function buildManagementResult(before, after) {
+  return {
+    generatedAt: new Date().toISOString(),
+    deleted: {
+      visits: Math.max(0, Number(before.visitCount || 0) - Number(after.visitCount || 0)),
+      demands: Math.max(0, Number(before.demandCount || 0) - Number(after.demandCount || 0)),
+    },
+    totals: {
+      visits: Number(after.visitCount || 0),
+      demands: Number(after.demandCount || 0),
+    },
   };
 }
 
@@ -262,16 +375,64 @@ function parsePeriodDays(value) {
   return Math.min(365, Math.max(1, parsed));
 }
 
+function parseRetentionDays(value) {
+  const parsed = Number.parseInt(value || "", 10);
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    return null;
+  }
+  return Math.min(3650, parsed);
+}
+
+function parseDataTarget(value) {
+  const target = asText(value, 24);
+  if (["all", "visits", "demands"].includes(target)) {
+    return target;
+  }
+  return null;
+}
+
+function includesTarget(target, table) {
+  return target === "all" || target === table;
+}
+
 function isAuthorized(request, env) {
-  const requiredToken = asText(env.ANALYTICS_ADMIN_TOKEN, 256);
+  const requiredToken = getRequiredAdminToken(env);
   if (!requiredToken) {
     return true;
   }
 
+  return getSuppliedAdminToken(request) === requiredToken;
+}
+
+function requireConfiguredAdminToken(request, env) {
+  const requiredToken = getRequiredAdminToken(env);
+  if (!requiredToken) {
+    return {
+      ok: false,
+      status: 403,
+      error: "ANALYTICS_ADMIN_TOKEN is required for data management",
+    };
+  }
+
+  if (getSuppliedAdminToken(request) !== requiredToken) {
+    return {
+      ok: false,
+      status: 401,
+      error: "Unauthorized data management request",
+    };
+  }
+
+  return { ok: true };
+}
+
+function getRequiredAdminToken(env) {
+  return asText(env.ANALYTICS_ADMIN_TOKEN, 256);
+}
+
+function getSuppliedAdminToken(request) {
   const authHeader = request.headers.get("Authorization") || "";
   const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  const suppliedToken = request.headers.get("X-Analytics-Token") || bearerToken;
-  return suppliedToken === requiredToken;
+  return request.headers.get("X-Analytics-Token") || bearerToken;
 }
 
 async function readJsonBody(request) {
