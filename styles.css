@@ -703,7 +703,8 @@ h2 {
   .clock-card {
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    justify-content: center;
+    align-items: center;
     min-width: 108px;
     min-height: 96px;
     padding: 12px;
@@ -717,6 +718,7 @@ h2 {
   .clock-date {
     font-size: 0.78rem;
     line-height: 1.35;
+    text-align: center;
     white-space: nowrap;
   }
 
