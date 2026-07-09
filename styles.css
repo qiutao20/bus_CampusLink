@@ -697,12 +697,13 @@ h2 {
 
   .hero-head {
     gap: 12px;
-    align-items: flex-end;
+    align-items: flex-start;
   }
 
   .clock-card {
     min-width: 108px;
-    padding: 10px 12px;
+    min-height: 88px;
+    padding: 12px;
     border-radius: var(--radius-md);
   }
 
