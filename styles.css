@@ -377,7 +377,7 @@ h2 {
 
 .query-submit-button {
   display: block;
-  width: min(50%, 220px);
+  width: min(100%, 340px);
   margin-top: 18px;
   margin-right: auto;
   margin-left: auto;

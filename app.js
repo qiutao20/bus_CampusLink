@@ -371,7 +371,7 @@ function showInstallPrompt(mode) {
   elements.installPrimaryButton.setAttribute("aria-busy", isWaiting ? "true" : "false");
 
   if (canUseNativePrompt) {
-    elements.installDialogBody.textContent = "是否把「去三号院上班」添加到主屏幕？点击添加后，手机会弹出系统安装确认。";
+    elements.installDialogBody.textContent = "是否把「去三号院上班」添加到桌面？点击添加后，手机会弹出系统安装确认。";
   }
 
   elements.installDialog.hidden = false;
@@ -387,7 +387,7 @@ function getInstallPromptTitle(mode) {
     return "无法自动添加";
   }
 
-  return "添加到主屏幕？";
+  return "添加到桌面？";
 }
 
 function getInstallPromptMessage(mode) {
@@ -399,7 +399,7 @@ function getInstallPromptMessage(mode) {
     return getManualInstallMessage();
   }
 
-  return "是否把「去三号院上班」添加到主屏幕？点击添加后，如果手机安装提示还没准备好，会先等待几秒。";
+  return "是否把「去三号院上班」添加到桌面？点击添加后，如果手机安装提示还没准备好，会先等待几秒。";
 }
 
 function getInstallPromptPrimaryText(mode) {
@@ -416,7 +416,7 @@ function getInstallPromptPrimaryText(mode) {
 
 function getManualInstallMessage() {
   if (isIosLikeBrowser()) {
-    return "在浏览器分享菜单里选择“添加到主屏幕”，即可把这个小工具放到桌面。";
+    return "在浏览器分享菜单里选择“添加到桌面”，即可把这个小工具放到桌面。";
   }
 
   if (isAndroidEdge()) {
@@ -434,7 +434,7 @@ function getManualInstallSteps() {
   if (isIosLikeBrowser()) {
     return [
       "打开浏览器分享菜单。",
-      "选择“添加到主屏幕”。",
+      "选择“添加到桌面”。",
       "确认名称后点击“添加”。",
     ];
   }
@@ -442,7 +442,7 @@ function getManualInstallSteps() {
   if (isAndroidEdge()) {
     return [
       "点击 Edge 浏览器菜单按钮。",
-      "选择“添加到手机”或“添加到主屏幕”。",
+      "选择“添加到手机”或“添加到桌面”。",
       "如果出现“创建快捷方式”，确认后会在桌面生成入口。",
     ];
   }
@@ -457,7 +457,7 @@ function getManualInstallSteps() {
 
   return [
     "打开浏览器分享或菜单按钮。",
-    "选择“安装应用”“添加到主屏幕”或“添加到桌面”。",
+    "选择“安装应用”或“添加到桌面”。",
     "确认名称后点击“添加”。",
   ];
 }
