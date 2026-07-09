@@ -11,6 +11,7 @@ const INSTALL_PROMPT_MIN_VISITS = 2;
 const INSTALL_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 const INSTALL_PROMPT_READY_WAIT_MS = 6500;
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
+const APP_VERSION = "v-11";
 
 const STOPS = {
   one: {
@@ -542,8 +543,8 @@ async function presentNativeInstallPrompt() {
 }
 
 function initializeAnalytics() {
-  elements.visitCounter.hidden = true;
-  elements.visitCounter.textContent = "";
+  elements.visitCounter.hidden = false;
+  elements.visitCounter.textContent = APP_VERSION;
 
   trackAnalytics("visit", {
     path: window.location.pathname,
@@ -552,15 +553,17 @@ function initializeAnalytics() {
   })
     .then((payload) => {
       if (Number.isFinite(payload.visitCount)) {
-        elements.visitCounter.textContent = `累计访问量：${payload.visitCount} 次`;
+        elements.visitCounter.textContent = `累计访问量：${payload.visitCount} 次 · ${APP_VERSION}`;
         elements.visitCounter.hidden = false;
         return;
       }
 
-      elements.visitCounter.hidden = true;
+      elements.visitCounter.textContent = APP_VERSION;
+      elements.visitCounter.hidden = false;
     })
     .catch(() => {
-      elements.visitCounter.hidden = true;
+      elements.visitCounter.textContent = APP_VERSION;
+      elements.visitCounter.hidden = false;
     });
 }
 

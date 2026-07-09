@@ -697,6 +697,7 @@ h2 {
 
   .hero-head {
     gap: 12px;
+    align-items: flex-end;
   }
 
   .clock-card {
