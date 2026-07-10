@@ -12,7 +12,11 @@ const INSTALL_PROMPT_MIN_VISITS = 2;
 const INSTALL_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 const INSTALL_PROMPT_READY_WAIT_MS = 6500;
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
-const APP_VERSION = "v18";
+const ANALYTICS_USER_COOKIE_NAME = "campus_link_user_id_v1";
+const APP_VERSION = "v19";
+const volatileStorage = new Map();
+let refreshedByServiceWorker = false;
+let analyticsMemoryUserId = "";
 
 const STOPS = {
   one: {
@@ -178,7 +182,7 @@ function readInitialStop() {
     return paramStop;
   }
 
-  const storedStop = window.localStorage.getItem(STOP_STORAGE_KEY);
+  const storedStop = readLocalStorageValue(STOP_STORAGE_KEY);
   return STOPS[storedStop] ? storedStop : "one";
 }
 
@@ -204,7 +208,7 @@ function initializeEvents() {
       }
 
       state.selectedStop = nextStop;
-      window.localStorage.setItem(STOP_STORAGE_KEY, state.selectedStop);
+      writeLocalStorageValue(STOP_STORAGE_KEY, state.selectedStop);
       setPendingQueryStatus();
       render();
     });
@@ -250,7 +254,20 @@ function initializeServiceWorker() {
     return;
   }
 
-  navigator.serviceWorker.register("./sw.js").catch(() => {});
+  const hadController = Boolean(navigator.serviceWorker.controller);
+
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || refreshedByServiceWorker) {
+      return;
+    }
+
+    refreshedByServiceWorker = true;
+    window.location.reload();
+  });
+
+  navigator.serviceWorker.register("./sw.js")
+    .then((registration) => registration.update().catch(() => {}))
+    .catch(() => {});
 }
 
 function initializeInstallPrompt() {
@@ -335,23 +352,23 @@ function getInitialInstallPromptMode() {
 }
 
 function recordInstallPromptVisit() {
-  const visitCount = Number(window.localStorage.getItem(INSTALL_PROMPT_VISIT_COUNT_STORAGE_KEY));
+  const visitCount = Number(readLocalStorageValue(INSTALL_PROMPT_VISIT_COUNT_STORAGE_KEY));
   const nextVisitCount = Number.isFinite(visitCount) ? visitCount + 1 : 1;
-  window.localStorage.setItem(INSTALL_PROMPT_VISIT_COUNT_STORAGE_KEY, String(nextVisitCount));
+  writeLocalStorageValue(INSTALL_PROMPT_VISIT_COUNT_STORAGE_KEY, String(nextVisitCount));
 }
 
 function hasInstallPromptVisitThreshold() {
-  const visitCount = Number(window.localStorage.getItem(INSTALL_PROMPT_VISIT_COUNT_STORAGE_KEY));
+  const visitCount = Number(readLocalStorageValue(INSTALL_PROMPT_VISIT_COUNT_STORAGE_KEY));
   return Number.isFinite(visitCount) && visitCount >= INSTALL_PROMPT_MIN_VISITS;
 }
 
 function shouldShowInstallPrompt() {
-  const dismissedAt = Number(window.localStorage.getItem(INSTALL_PROMPT_STORAGE_KEY));
+  const dismissedAt = Number(readLocalStorageValue(INSTALL_PROMPT_STORAGE_KEY));
   return !Number.isFinite(dismissedAt) || Date.now() - dismissedAt > INSTALL_PROMPT_SNOOZE_MS;
 }
 
 function rememberInstallPromptDismissal() {
-  window.localStorage.setItem(INSTALL_PROMPT_STORAGE_KEY, String(Date.now()));
+  writeLocalStorageValue(INSTALL_PROMPT_STORAGE_KEY, String(Date.now()));
 }
 
 function showInstallPrompt(mode) {
@@ -568,9 +585,84 @@ function initializeAnalytics() {
     });
 }
 
+function readLocalStorageValue(key) {
+  if (volatileStorage.has(key)) {
+    return volatileStorage.get(key);
+  }
+
+  const storage = getStorage("localStorage");
+  if (!storage) {
+    return "";
+  }
+
+  try {
+    const value = storage.getItem(key) || "";
+    if (value) {
+      volatileStorage.set(key, value);
+    }
+    return value;
+  } catch (error) {
+    return "";
+  }
+}
+
+function writeLocalStorageValue(key, value) {
+  volatileStorage.set(key, value);
+
+  const storage = getStorage("localStorage");
+  if (!storage) {
+    return false;
+  }
+
+  try {
+    storage.setItem(key, value);
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+function getStorage(name) {
+  try {
+    return window[name] || null;
+  } catch (error) {
+    return null;
+  }
+}
+
+function readCookieValue(name) {
+  try {
+    const encodedName = `${encodeURIComponent(name)}=`;
+    const item = document.cookie
+      .split("; ")
+      .find((cookie) => cookie.startsWith(encodedName));
+    return item ? decodeURIComponent(item.slice(encodedName.length)) : "";
+  } catch (error) {
+    return "";
+  }
+}
+
+function writeCookieValue(name, value, maxAgeSeconds) {
+  try {
+    const secure = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = [
+      `${encodeURIComponent(name)}=${encodeURIComponent(value)}`,
+      `Max-Age=${maxAgeSeconds}`,
+      "Path=/",
+      "SameSite=Lax",
+    ].join("; ") + secure;
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
 function getAnalyticsUserId() {
-  const storedUserId = window.localStorage.getItem(ANALYTICS_USER_STORAGE_KEY);
-  if (/^[A-Za-z0-9_-]{6,80}$/.test(storedUserId || "")) {
+  const storedUserId = readLocalStorageValue(ANALYTICS_USER_STORAGE_KEY)
+    || readCookieValue(ANALYTICS_USER_COOKIE_NAME)
+    || analyticsMemoryUserId;
+  if (isAnalyticsUserId(storedUserId)) {
+    rememberAnalyticsUserId(storedUserId);
     return storedUserId;
   }
 
@@ -578,8 +670,18 @@ function getAnalyticsUserId() {
     ? window.crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
   const nextUserId = `u-${randomPart}`.slice(0, 80);
-  window.localStorage.setItem(ANALYTICS_USER_STORAGE_KEY, nextUserId);
+  rememberAnalyticsUserId(nextUserId);
   return nextUserId;
+}
+
+function isAnalyticsUserId(value) {
+  return /^[A-Za-z0-9_-]{6,80}$/.test(value || "");
+}
+
+function rememberAnalyticsUserId(userId) {
+  analyticsMemoryUserId = userId;
+  writeLocalStorageValue(ANALYTICS_USER_STORAGE_KEY, userId);
+  writeCookieValue(ANALYTICS_USER_COOKIE_NAME, userId, 365 * 24 * 60 * 60);
 }
 
 function getClientContext() {
@@ -615,7 +717,7 @@ function getBrowserType() {
   if (/micromessenger/i.test(userAgent)) {
     return "WeChat";
   }
-  if (/edg\\//i.test(userAgent) || /Microsoft Edge/i.test(brandNames)) {
+  if (/edg(?:a|ios)?\//i.test(userAgent) || /Microsoft Edge/i.test(brandNames)) {
     return "Edge";
   }
   if (/firefox|fxios/i.test(userAgent)) {
@@ -675,7 +777,7 @@ async function handleQuerySubmit(event) {
     mode: state.queryMode,
     stopId: state.selectedStop,
   };
-  window.localStorage.setItem(STOP_STORAGE_KEY, state.selectedStop);
+  writeLocalStorageValue(STOP_STORAGE_KEY, state.selectedStop);
   render();
 
   const nextTrip = getUpcomingTrips(queryDate, state.selectedStop, 1)[0] || null;
