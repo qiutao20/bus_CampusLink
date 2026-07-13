@@ -24,6 +24,8 @@ const elements = {
   userChart: document.getElementById("userChart"),
   userPoolGrid: document.getElementById("userPoolGrid"),
   userPoolTable: document.getElementById("userPoolTable"),
+  userSortField: document.getElementById("userSortField"),
+  userSortDirection: document.getElementById("userSortDirection"),
   originBars: document.getElementById("originBars"),
   lineBars: document.getElementById("lineBars"),
   hourBars: document.getElementById("hourBars"),
@@ -44,6 +46,8 @@ elements.statsEndDate.addEventListener("change", loadStats);
 elements.pruneData.addEventListener("click", handlePruneData);
 elements.clearData.addEventListener("click", handleClearData);
 elements.downloadExport.addEventListener("click", handleDownloadExport);
+elements.userSortField.addEventListener("change", loadStats);
+elements.userSortDirection.addEventListener("change", loadStats);
 elements.tokenInput.addEventListener("keydown", (event) => {
   if (event.key === "Enter") {
     loadStats();
@@ -107,6 +111,8 @@ async function fetchStats(range) {
   url.searchParams.set("end", range.endDate);
   url.searchParams.set("startAt", range.startAt);
   url.searchParams.set("endAt", range.endAt);
+  url.searchParams.set("userSort", elements.userSortField.value);
+  url.searchParams.set("userOrder", elements.userSortDirection.value);
   url.searchParams.set("localDay", formatDateInput(new Date()));
 
   const response = await fetch(url, {

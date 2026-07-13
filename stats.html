@@ -135,6 +135,24 @@
         <h2>用户池</h2>
         <span class="stats-caption">按匿名用户 ID 聚合访问和查询</span>
       </div>
+      <div class="stats-user-sort" aria-label="用户池排序">
+        <label class="stats-field">
+          <span class="field-label">排序字段</span>
+          <select class="time-input" id="userSortField">
+            <option value="lastSeen" selected>最后使用</option>
+            <option value="firstSeen">首次使用</option>
+            <option value="visits">访问次数</option>
+            <option value="demands">查询次数</option>
+          </select>
+        </label>
+        <label class="stats-field">
+          <span class="field-label">排序方向</span>
+          <select class="time-input" id="userSortDirection">
+            <option value="desc" selected>降序</option>
+            <option value="asc">升序</option>
+          </select>
+        </label>
+      </div>
       <div class="stats-user-summary" id="userPoolGrid" aria-label="用户池指标"></div>
       <div class="stats-table-wrap">
         <table class="stats-table" id="userPoolTable"></table>

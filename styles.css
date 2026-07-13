@@ -580,6 +580,14 @@ h2 {
   margin-top: 16px;
 }
 
+.stats-user-sort {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(140px, 190px));
+  gap: 12px;
+  justify-content: end;
+  margin-top: 16px;
+}
+
 .stats-user-item {
   display: grid;
   gap: 6px;
@@ -854,6 +862,7 @@ h2 {
   .stats-export-grid,
   .stats-metrics,
   .stats-user-summary,
+  .stats-user-sort,
   .stats-hour-bars,
   .stats-chart-grid {
     grid-template-columns: 1fr;

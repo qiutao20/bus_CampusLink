@@ -560,6 +560,7 @@ async function rebuildUserSummary(db) {
 
 async function loadDemandSummary(db, url) {
   const range = parseSummaryRange(url);
+  const userSort = parseUserSort(url);
   const { periodDays, startAt: since, endAt, startDate, endDate } = range;
   const localDay = parseLocalDay(url.searchParams.get("localDay")) || new Date().toISOString().slice(0, 10);
 
@@ -662,7 +663,7 @@ async function loadDemandSummary(db, url) {
       ORDER BY id DESC
       LIMIT 10
     `).bind(since, endAt)),
-    loadUserSummary(db, since, endAt, localDay),
+    loadUserSummary(db, since, endAt, localDay, userSort),
   ]);
 
   return {
@@ -689,7 +690,7 @@ async function loadDemandSummary(db, url) {
   };
 }
 
-async function loadUserSummary(db, since, endAt, localDay) {
+async function loadUserSummary(db, since, endAt, localDay, userSort) {
   const [totalRow, periodRow, todayNewRow, todayActiveRow, recentUsers] = await Promise.all([
     db.prepare("SELECT COUNT(*) AS count FROM analytics_users").first(),
     db.prepare(`
@@ -718,7 +719,7 @@ async function loadUserSummary(db, since, endAt, localDay) {
              visit_count,
              demand_count
       FROM analytics_users
-      ORDER BY last_seen_at DESC
+      ORDER BY ${userSort.column} ${userSort.direction}, user_id ASC
       LIMIT 20
     `)),
   ]);
@@ -881,6 +882,21 @@ function parseSummaryRange(url) {
     endDate: end.toISOString().slice(0, 10),
     startAt: new Date(end.getTime() - periodDays * 86400000).toISOString(),
     endAt: end.toISOString(),
+  };
+}
+
+function parseUserSort(url) {
+  const columns = {
+    firstSeen: "first_seen_at",
+    lastSeen: "last_seen_at",
+    visits: "visit_count",
+    demands: "demand_count",
+  };
+  const field = asText(url.searchParams.get("userSort"), 24);
+  const order = asText(url.searchParams.get("userOrder"), 8).toLowerCase();
+  return {
+    column: columns[field] || columns.lastSeen,
+    direction: order === "asc" ? "ASC" : "DESC",
   };
 }
 
