@@ -26,10 +26,19 @@
           <span class="field-label">时间范围</span>
           <select class="time-input" id="daysSelect">
             <option value="7">最近 7 天</option>
-            <option value="30" selected>最近 30 天</option>
-            <option value="90">最近 90 天</option>
-            <option value="365">最近 365 天</option>
+            <option value="30" selected>最近 1 个月</option>
+            <option value="custom">自选时间</option>
           </select>
+        </label>
+
+        <label class="stats-field stats-custom-date" id="customStartField" hidden>
+          <span class="field-label">开始日期</span>
+          <input class="time-input" id="statsStartDate" type="date">
+        </label>
+
+        <label class="stats-field stats-custom-date" id="customEndField" hidden>
+          <span class="field-label">结束日期</span>
+          <input class="time-input" id="statsEndDate" type="date">
         </label>
 
         <label class="stats-field">
@@ -44,6 +53,31 @@
     </section>
 
     <section class="stats-metrics" id="summaryGrid" aria-label="核心指标"></section>
+
+    <section class="stats-chart-grid" aria-label="趋势图表">
+      <article class="panel stats-chart-panel">
+        <div class="stats-panel-head">
+          <h2>访问量 / 查询量趋势</h2>
+          <span class="stats-caption">按实际访问和查询发生日期统计</span>
+        </div>
+        <div class="stats-chart-legend" aria-hidden="true">
+          <span><i class="is-visits"></i>访问量</span>
+          <span><i class="is-demands"></i>查询量</span>
+        </div>
+        <div class="stats-line-chart" id="trafficChart"></div>
+      </article>
+
+      <article class="panel stats-chart-panel">
+        <div class="stats-panel-head">
+          <h2>用户量变化</h2>
+          <span class="stats-caption">每日发生访问或查询的去重匿名用户</span>
+        </div>
+        <div class="stats-chart-legend" aria-hidden="true">
+          <span><i class="is-users"></i>活跃用户</span>
+        </div>
+        <div class="stats-line-chart" id="userChart"></div>
+      </article>
+    </section>
 
     <section class="panel stats-management" aria-label="数据管理">
       <div class="stats-panel-head">

@@ -30,13 +30,13 @@
 - 前端会在当前浏览器 `localStorage` 里生成匿名用户 ID，用于区分用户池和统计首末次使用时间；如果浏览器限制本地存储，会用同站点 cookie 和当前页面内存兜底。
 - 同时记录设备类型、浏览器类型、操作系统类型和访问方式等粗分类环境信息，不保存原始 User-Agent。
 - 不主动保存姓名、联系方式、IP 或 User-Agent。
-- `stats.html`：查看匿名聚合统计，包括总访问、总需求、用户池、上车点、线路、小时、日期和热门班次，并支持按时间段导出 Excel。
+- `stats.html`：查看匿名聚合统计，包括总访问、总需求、访问/查询趋势、每日活跃用户趋势、用户池、上车点、线路、小时、日期和热门班次，并支持最近 7 天、最近 1 个月或自选时间范围以及按时间段导出 Excel。
 
 统计接口：
 
 - `POST /api/analytics`：写入访问或需求事件。
 - `GET /api/analytics`：返回总访问量和总需求量。
-- `GET /api/analytics?summary=demands&days=30`：返回后台页使用的聚合统计。
+- `GET /api/analytics?summary=demands&days=30&start=YYYY-MM-DD&end=YYYY-MM-DD&startAt=...&endAt=...`：返回后台页使用的聚合统计和逐日趋势；日期参数由后台页按本地时区生成。
 - `GET /api/analytics?export=analytics&start=YYYY-MM-DD&end=YYYY-MM-DD&startAt=...&endAt=...`：返回后台页导出 Excel 所需的原始访问、查询和用户池数据，必须设置并携带 `ANALYTICS_ADMIN_TOKEN`。
 - `DELETE /api/analytics`：后台数据管理接口，可清空统计或删除保留期之前的数据，必须设置并携带 `ANALYTICS_ADMIN_TOKEN`。
 

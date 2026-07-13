@@ -559,8 +559,8 @@ async function rebuildUserSummary(db) {
 }
 
 async function loadDemandSummary(db, url) {
-  const periodDays = parsePeriodDays(url.searchParams.get("days"));
-  const since = new Date(Date.now() - periodDays * 24 * 60 * 60 * 1000).toISOString();
+  const range = parseSummaryRange(url);
+  const { periodDays, startAt: since, endAt, startDate, endDate } = range;
   const localDay = parseLocalDay(url.searchParams.get("localDay")) || new Date().toISOString().slice(0, 10);
 
   const [
@@ -572,58 +572,83 @@ async function loadDemandSummary(db, url) {
     departures,
     queryHours,
     queryDays,
+    dailyVisits,
+    dailyDemands,
+    dailyUsers,
     recentDemands,
     users,
   ] = await Promise.all([
     loadSummary(db),
-    db.prepare("SELECT COUNT(*) AS count FROM visits WHERE created_at >= ?").bind(since).first(),
-    db.prepare("SELECT COUNT(*) AS count FROM demands WHERE created_at >= ?").bind(since).first(),
+    db.prepare("SELECT COUNT(*) AS count FROM visits WHERE created_at >= ? AND created_at < ?").bind(since, endAt).first(),
+    db.prepare("SELECT COUNT(*) AS count FROM demands WHERE created_at >= ? AND created_at < ?").bind(since, endAt).first(),
     allResults(db.prepare(`
       SELECT COALESCE(NULLIF(origin_label, ''), origin_stop, '未知') AS label,
              COUNT(*) AS count
       FROM demands
-      WHERE created_at >= ?
+      WHERE created_at >= ? AND created_at < ?
       GROUP BY label
       ORDER BY count DESC, label ASC
-    `).bind(since)),
+    `).bind(since, endAt)),
     allResults(db.prepare(`
       SELECT COALESCE(NULLIF(matched_line, ''), '未匹配') AS label,
              COUNT(*) AS count
       FROM demands
-      WHERE created_at >= ?
+      WHERE created_at >= ? AND created_at < ?
       GROUP BY label
       ORDER BY count DESC, label ASC
-    `).bind(since)),
+    `).bind(since, endAt)),
     allResults(db.prepare(`
       SELECT COALESCE(NULLIF(origin_label, ''), origin_stop, '未知') AS origin_label,
              COALESCE(NULLIF(matched_line, ''), '未匹配') AS matched_line,
              COALESCE(NULLIF(matched_departure, ''), '--:--') AS matched_departure,
              COUNT(*) AS count
       FROM demands
-      WHERE created_at >= ?
+      WHERE created_at >= ? AND created_at < ?
       GROUP BY 1, 2, 3
       ORDER BY count DESC, origin_label ASC, matched_departure ASC
       LIMIT 12
-    `).bind(since)),
+    `).bind(since, endAt)),
     allResults(db.prepare(`
       SELECT substr(query_date_time_local, 12, 2) AS hour,
              COUNT(*) AS count
       FROM demands
-      WHERE created_at >= ?
+      WHERE created_at >= ? AND created_at < ?
         AND length(query_date_time_local) >= 13
       GROUP BY hour
       ORDER BY hour ASC
-    `).bind(since)),
+    `).bind(since, endAt)),
     allResults(db.prepare(`
       SELECT substr(query_date_time_local, 1, 10) AS day,
              COUNT(*) AS count
       FROM demands
-      WHERE created_at >= ?
+      WHERE created_at >= ? AND created_at < ?
         AND length(query_date_time_local) >= 10
       GROUP BY day
       ORDER BY day DESC
       LIMIT 14
-    `).bind(since)),
+    `).bind(since, endAt)),
+    allResults(db.prepare(`
+      SELECT COALESCE(NULLIF(local_day, ''), substr(created_at, 1, 10)) AS day, COUNT(*) AS count
+      FROM visits
+      WHERE created_at >= ? AND created_at < ?
+      GROUP BY day ORDER BY day ASC
+    `).bind(since, endAt)),
+    allResults(db.prepare(`
+      SELECT COALESCE(NULLIF(event_local_day, ''), substr(event_local_date_time, 1, 10), substr(created_at, 1, 10)) AS day, COUNT(*) AS count
+      FROM demands
+      WHERE created_at >= ? AND created_at < ?
+      GROUP BY day ORDER BY day ASC
+    `).bind(since, endAt)),
+    allResults(db.prepare(`
+      SELECT day, COUNT(DISTINCT user_id) AS count FROM (
+        SELECT COALESCE(NULLIF(local_day, ''), substr(created_at, 1, 10)) AS day, user_id
+        FROM visits WHERE created_at >= ? AND created_at < ? AND user_id IS NOT NULL AND user_id != ''
+        UNION ALL
+        SELECT COALESCE(NULLIF(event_local_day, ''), substr(event_local_date_time, 1, 10), substr(created_at, 1, 10)) AS day, user_id
+        FROM demands WHERE created_at >= ? AND created_at < ? AND user_id IS NOT NULL AND user_id != ''
+      ) events
+      GROUP BY day ORDER BY day ASC
+    `).bind(since, endAt, since, endAt)),
     allResults(db.prepare(`
       SELECT created_at,
              origin_label,
@@ -633,17 +658,18 @@ async function loadDemandSummary(db, url) {
              matched_departure,
              matched_boarding_at_local
       FROM demands
-      WHERE created_at >= ?
+      WHERE created_at >= ? AND created_at < ?
       ORDER BY id DESC
       LIMIT 10
-    `).bind(since)),
-    loadUserSummary(db, since, localDay),
+    `).bind(since, endAt)),
+    loadUserSummary(db, since, endAt, localDay),
   ]);
 
   return {
     generatedAt: new Date().toISOString(),
     periodDays,
     since,
+    range: { startDate, endDate },
     totals: {
       visits: Number(totals.visitCount || 0),
       demands: Number(totals.demandCount || 0),
@@ -657,15 +683,22 @@ async function loadDemandSummary(db, url) {
     departures: normalizeCountRows(departures),
     queryHours: normalizeCountRows(queryHours),
     queryDays: normalizeCountRows(queryDays),
+    trends: mergeDailyTrends(startDate, endDate, dailyVisits, dailyDemands, dailyUsers),
     recentDemands,
     users,
   };
 }
 
-async function loadUserSummary(db, since, localDay) {
+async function loadUserSummary(db, since, endAt, localDay) {
   const [totalRow, periodRow, todayNewRow, todayActiveRow, recentUsers] = await Promise.all([
     db.prepare("SELECT COUNT(*) AS count FROM analytics_users").first(),
-    db.prepare("SELECT COUNT(*) AS count FROM analytics_users WHERE last_seen_at >= ?").bind(since).first(),
+    db.prepare(`
+      SELECT COUNT(DISTINCT user_id) AS count FROM (
+        SELECT user_id FROM visits WHERE created_at >= ? AND created_at < ? AND user_id IS NOT NULL AND user_id != ''
+        UNION ALL
+        SELECT user_id FROM demands WHERE created_at >= ? AND created_at < ? AND user_id IS NOT NULL AND user_id != ''
+      )
+    `).bind(since, endAt, since, endAt).first(),
     db.prepare("SELECT COUNT(*) AS count FROM analytics_users WHERE first_seen_local_day = ?").bind(localDay).first(),
     db.prepare("SELECT COUNT(*) AS count FROM analytics_users WHERE last_seen_local_day = ?").bind(localDay).first(),
     allResults(db.prepare(`
@@ -808,6 +841,47 @@ async function allResults(statement) {
 
 function normalizeCountRows(rows) {
   return rows.map((row) => ({ ...row, count: Number(row.count || 0) }));
+}
+
+function mergeDailyTrends(startDate, endDate, visitRows, demandRows, userRows) {
+  const visits = new Map(visitRows.map((row) => [row.day, Number(row.count || 0)]));
+  const demands = new Map(demandRows.map((row) => [row.day, Number(row.count || 0)]));
+  const users = new Map(userRows.map((row) => [row.day, Number(row.count || 0)]));
+  const rows = [];
+  let current = new Date(`${startDate}T00:00:00Z`);
+  const end = new Date(`${endDate}T00:00:00Z`);
+
+  while (current <= end) {
+    const day = current.toISOString().slice(0, 10);
+    rows.push({ day, visits: visits.get(day) || 0, demands: demands.get(day) || 0, users: users.get(day) || 0 });
+    current = new Date(current.getTime() + 86400000);
+  }
+  return rows;
+}
+
+function parseSummaryRange(url) {
+  const startDate = parseLocalDay(url.searchParams.get("start"));
+  const endDate = parseLocalDay(url.searchParams.get("end"));
+  const startAt = parseIsoDateTime(url.searchParams.get("startAt"));
+  const endAt = parseIsoDateTime(url.searchParams.get("endAt"));
+
+  if (startDate && endDate && startAt && endAt) {
+    const periodDays = Math.round((new Date(`${endDate}T00:00:00Z`) - new Date(`${startDate}T00:00:00Z`)) / 86400000) + 1;
+    if (periodDays >= 1 && periodDays <= 366 && new Date(endAt) > new Date(startAt)) {
+      return { periodDays, startDate, endDate, startAt, endAt };
+    }
+  }
+
+  const periodDays = parsePeriodDays(url.searchParams.get("days"));
+  const end = new Date();
+  const start = new Date(end.getTime() - (periodDays - 1) * 86400000);
+  return {
+    periodDays,
+    startDate: start.toISOString().slice(0, 10),
+    endDate: end.toISOString().slice(0, 10),
+    startAt: new Date(end.getTime() - periodDays * 86400000).toISOString(),
+    endAt: end.toISOString(),
+  };
 }
 
 function parsePeriodDays(value) {

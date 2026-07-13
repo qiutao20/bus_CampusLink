@@ -3,6 +3,10 @@ const TOKEN_STORAGE_KEY = "campus-link-analytics-token";
 
 const elements = {
   daysSelect: document.getElementById("daysSelect"),
+  customStartField: document.getElementById("customStartField"),
+  customEndField: document.getElementById("customEndField"),
+  statsStartDate: document.getElementById("statsStartDate"),
+  statsEndDate: document.getElementById("statsEndDate"),
   tokenInput: document.getElementById("tokenInput"),
   refreshStats: document.getElementById("refreshStats"),
   statusText: document.getElementById("statusText"),
@@ -16,6 +20,8 @@ const elements = {
   downloadExport: document.getElementById("downloadExport"),
   exportStatus: document.getElementById("exportStatus"),
   summaryGrid: document.getElementById("summaryGrid"),
+  trafficChart: document.getElementById("trafficChart"),
+  userChart: document.getElementById("userChart"),
   userPoolGrid: document.getElementById("userPoolGrid"),
   userPoolTable: document.getElementById("userPoolTable"),
   originBars: document.getElementById("originBars"),
@@ -29,9 +35,12 @@ const elements = {
 const numberFormat = new Intl.NumberFormat("zh-CN");
 
 initializeExportDates();
+initializeStatsDates();
 elements.tokenInput.value = window.localStorage.getItem(TOKEN_STORAGE_KEY) || "";
 elements.refreshStats.addEventListener("click", loadStats);
-elements.daysSelect.addEventListener("change", loadStats);
+elements.daysSelect.addEventListener("change", handleRangeTypeChange);
+elements.statsStartDate.addEventListener("change", loadStats);
+elements.statsEndDate.addEventListener("change", loadStats);
 elements.pruneData.addEventListener("click", handlePruneData);
 elements.clearData.addEventListener("click", handleClearData);
 elements.downloadExport.addEventListener("click", handleDownloadExport);
@@ -50,19 +59,38 @@ function initializeExportDates() {
   elements.exportEndDate.value = formatDateInput(today);
 }
 
+function initializeStatsDates() {
+  const today = new Date();
+  elements.statsStartDate.value = formatDateInput(addDays(today, -29));
+  elements.statsEndDate.value = formatDateInput(today);
+}
+
+function handleRangeTypeChange() {
+  const isCustom = elements.daysSelect.value === "custom";
+  elements.customStartField.hidden = !isCustom;
+  elements.customEndField.hidden = !isCustom;
+  loadStats();
+}
+
 async function loadStats() {
+  const range = getStatsRange();
+  if (!range) {
+    renderEmptyState();
+    setStatus("请选择有效的开始和结束日期（最多 366 天）。");
+    return;
+  }
   setLoading(true);
   setStatus("正在加载统计...");
 
   try {
-    const data = await fetchStats();
+    const data = await fetchStats(range);
     const token = elements.tokenInput.value.trim();
     if (token) {
       window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
     }
 
     renderStats(data);
-    setStatus(`已更新：${formatDateTime(data.generatedAt)}，范围：最近 ${data.periodDays} 天。`);
+    setStatus(`已更新：${formatDateTime(data.generatedAt)}，范围：${data.range.startDate} 至 ${data.range.endDate}。`);
   } catch (error) {
     renderEmptyState();
     setStatus(error.message || "统计加载失败。");
@@ -71,10 +99,14 @@ async function loadStats() {
   }
 }
 
-async function fetchStats() {
+async function fetchStats(range) {
   const url = new URL(ANALYTICS_ENDPOINT, window.location.href);
   url.searchParams.set("summary", "demands");
-  url.searchParams.set("days", elements.daysSelect.value);
+  url.searchParams.set("days", range.days);
+  url.searchParams.set("start", range.startDate);
+  url.searchParams.set("end", range.endDate);
+  url.searchParams.set("startAt", range.startAt);
+  url.searchParams.set("endAt", range.endAt);
   url.searchParams.set("localDay", formatDateInput(new Date()));
 
   const response = await fetch(url, {
@@ -241,6 +273,13 @@ async function fetchExportData(range) {
 
 function renderStats(data) {
   renderMetrics(data);
+  renderLineChart(elements.trafficChart, data.trends || [], [
+    { key: "visits", label: "访问量", color: "#177f68" },
+    { key: "demands", label: "查询量", color: "#df8b32" },
+  ]);
+  renderLineChart(elements.userChart, data.trends || [], [
+    { key: "users", label: "活跃用户", color: "#7357b7" },
+  ]);
   renderUserPool(data.users || {});
   renderBars(elements.originBars, data.origins, (row) => row.label);
   renderBars(elements.lineBars, data.lines, (row) => row.label);
@@ -267,7 +306,7 @@ function renderUserPool(users) {
   [
     ["总用户", users.total, "曾打开或查询过"],
     ["今日新增", users.todayNew, users.localDay || "今天"],
-    ["周期活跃", users.activeInPeriod, `最近 ${elements.daysSelect.value} 天`],
+    ["周期活跃", users.activeInPeriod, "所选时间范围"],
     ["今日活跃", users.todayActive, users.localDay || "今天"],
   ].forEach(([label, value, hint]) => {
     const item = document.createElement("div");
@@ -304,8 +343,8 @@ function renderMetrics(data) {
   [
     ["总访问", data.totals.visits, "上线以来打开页面次数"],
     ["总需求", data.totals.demands, "上线以来点击查询次数"],
-    ["周期访问", data.period.visits, `最近 ${data.periodDays} 天`],
-    ["周期需求", data.period.demands, `最近 ${data.periodDays} 天`],
+    ["周期访问", data.period.visits, "所选时间范围"],
+    ["周期需求", data.period.demands, "所选时间范围"],
   ].forEach(([label, value, hint]) => {
     const card = document.createElement("article");
     card.className = "stat-card";
@@ -359,6 +398,91 @@ function renderBars(container, rows, labelForRow) {
   });
 }
 
+function renderLineChart(container, rows, series) {
+  clear(container);
+  if (!rows.length) {
+    container.append(createEmptyText("暂无数据"));
+    return;
+  }
+
+  const width = 720;
+  const height = 280;
+  const padding = { top: 20, right: 18, bottom: 42, left: 44 };
+  const chartWidth = width - padding.left - padding.right;
+  const chartHeight = height - padding.top - padding.bottom;
+  const maxValue = Math.max(1, ...rows.flatMap((row) => series.map((item) => Number(row[item.key] || 0))));
+  const yMax = getChartMaximum(maxValue);
+  const svg = createSvgElement("svg", {
+    viewBox: `0 0 ${width} ${height}`,
+    role: "img",
+    "aria-label": `${series.map((item) => item.label).join("和")}随时间变化折线图`,
+  });
+
+  for (let tick = 0; tick <= 4; tick += 1) {
+    const y = padding.top + (chartHeight * tick) / 4;
+    const value = Math.round(yMax * (1 - tick / 4));
+    svg.append(createSvgElement("line", { x1: padding.left, y1: y, x2: width - padding.right, y2: y, class: "chart-grid-line" }));
+    const label = createSvgElement("text", { x: padding.left - 9, y: y + 4, class: "chart-axis-label", "text-anchor": "end" });
+    label.textContent = formatNumber(value);
+    svg.append(label);
+  }
+
+  const labelIndexes = getChartLabelIndexes(rows.length);
+  labelIndexes.forEach((index) => {
+    const x = getChartX(index, rows.length, padding.left, chartWidth);
+    const label = createSvgElement("text", { x, y: height - 14, class: "chart-axis-label", "text-anchor": "middle" });
+    label.textContent = formatChartDay(rows[index].day);
+    svg.append(label);
+  });
+
+  series.forEach((item) => {
+    const points = rows.map((row, index) => {
+      const x = getChartX(index, rows.length, padding.left, chartWidth);
+      const y = padding.top + chartHeight - (Number(row[item.key] || 0) / yMax) * chartHeight;
+      return { x, y, value: Number(row[item.key] || 0), day: row.day };
+    });
+    svg.append(createSvgElement("polyline", {
+      points: points.map((point) => `${point.x},${point.y}`).join(" "),
+      fill: "none",
+      stroke: item.color,
+      class: "chart-series-line",
+    }));
+    points.forEach((point) => {
+      const circle = createSvgElement("circle", { cx: point.x, cy: point.y, r: 3.5, fill: item.color, class: "chart-point" });
+      const title = createSvgElement("title");
+      title.textContent = `${point.day} ${item.label}：${formatNumber(point.value)}`;
+      circle.append(title);
+      svg.append(circle);
+    });
+  });
+
+  container.append(svg);
+}
+
+function createSvgElement(name, attributes = {}) {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", name);
+  Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, value));
+  return element;
+}
+
+function getChartX(index, length, left, chartWidth) {
+  return length === 1 ? left + chartWidth / 2 : left + (index / (length - 1)) * chartWidth;
+}
+
+function getChartMaximum(value) {
+  const magnitude = 10 ** Math.floor(Math.log10(value));
+  return Math.ceil(value / magnitude) * magnitude;
+}
+
+function getChartLabelIndexes(length) {
+  const count = Math.min(6, length);
+  return [...new Set(Array.from({ length: count }, (_, index) => Math.round((index * (length - 1)) / Math.max(1, count - 1))))];
+}
+
+function formatChartDay(day) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(day || "") ? day.slice(5).replace("-", "/") : day;
+}
+
 function renderTable(table, columns, rows) {
   clear(table);
   const thead = document.createElement("thead");
@@ -407,6 +531,10 @@ function renderEmptyState() {
     elements.hourBars,
     elements.dayBars,
   ].forEach((element) => {
+    clear(element);
+    element.append(createEmptyText("暂无数据"));
+  });
+  [elements.trafficChart, elements.userChart].forEach((element) => {
     clear(element);
     element.append(createEmptyText("暂无数据"));
   });
@@ -488,6 +616,32 @@ function getExportRange() {
     endDate,
     startAt: start.toISOString(),
     endAt: endExclusive.toISOString(),
+  };
+}
+
+function getStatsRange() {
+  const today = new Date();
+  const isCustom = elements.daysSelect.value === "custom";
+  const endDate = isCustom ? elements.statsEndDate.value : formatDateInput(today);
+  const days = isCustom ? null : Number.parseInt(elements.daysSelect.value, 10);
+  const startDate = isCustom ? elements.statsStartDate.value : formatDateInput(addDays(today, 1 - days));
+  const start = parseDateInput(startDate);
+  const end = parseDateInput(endDate);
+
+  if (!start || !end || end < start) {
+    return null;
+  }
+  const periodDays = Math.round((end - start) / 86400000) + 1;
+  if (periodDays > 366) {
+    return null;
+  }
+
+  return {
+    days: periodDays,
+    startDate,
+    endDate,
+    startAt: start.toISOString(),
+    endAt: addDays(end, 1).toISOString(),
   };
 }
 
