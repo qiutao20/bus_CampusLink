@@ -393,21 +393,9 @@ h3 {
   font-size: 0.94rem;
 }
 
-.ride-choice-panel {
-  margin-top: 18px;
-  padding: 18px;
-  border: 1px solid rgba(201, 109, 50, 0.3);
-  border-radius: var(--radius-lg);
-  background: linear-gradient(145deg, rgba(253, 231, 215, 0.78), rgba(255, 253, 248, 0.96));
-}
-
-.ride-choice-heading {
-  display: flex;
-  gap: 9px;
-  align-items: center;
-}
-
 .pilot-badge {
+  display: inline-flex;
+  margin-right: 6px;
   padding: 4px 8px;
   border-radius: 999px;
   background: var(--highlight);
@@ -418,7 +406,7 @@ h3 {
 
 .ride-choice-prompt,
 .ride-choice-status {
-  margin: 10px 0 0;
+  margin: 12px 0 0;
   color: var(--muted);
   line-height: 1.6;
 }
@@ -428,82 +416,58 @@ h3 {
   font-weight: 700;
 }
 
-.ride-choice-list {
-  display: grid;
-  gap: 10px;
-  margin-top: 14px;
+.ride-choice-status {
+  margin-top: 4px;
+  font-size: 0.92rem;
 }
 
-.ride-choice-button {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) auto;
-  gap: 12px;
+.trip-choice-action {
+  display: inline-flex;
+  justify-content: center;
   align-items: center;
-  width: 100%;
-  min-height: 66px;
-  padding: 11px 13px;
-  border: 1px solid rgba(23, 63, 53, 0.14);
-  border-radius: var(--radius-md);
+  min-width: 112px;
+  margin-top: 12px;
+  padding: 10px 16px;
+  border: 1px solid rgba(23, 63, 53, 0.28);
+  border-radius: 999px;
   background: #fffdf8;
-  color: var(--text);
-  text-align: left;
+  color: var(--brand);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 800;
   cursor: pointer;
   transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
 }
 
-.ride-choice-button:hover {
-  border-color: rgba(23, 63, 53, 0.38);
+.trip-choice-action-primary {
+  width: 100%;
+  min-height: 46px;
+  border-radius: var(--radius-md);
+  background: var(--brand);
+  color: #fffaf3;
+}
+
+.trip-choice-action:hover {
+  border-color: var(--brand);
   transform: translateY(-1px);
 }
 
-.ride-choice-button:focus-visible {
+.trip-choice-action:focus-visible {
   outline: 3px solid rgba(201, 109, 50, 0.3);
   outline-offset: 2px;
 }
 
-.ride-choice-button.is-selected,
-.ride-choice-button.is-pending {
+.trip-choice-action.is-selected,
+.trip-choice-action.is-pending {
   border-color: var(--brand);
-  background: rgba(23, 63, 53, 0.08);
+  background: var(--brand);
+  color: #fffaf3;
 }
 
-.ride-choice-button:disabled {
+.trip-choice-action:disabled {
   cursor: wait;
   opacity: 0.72;
   transform: none;
-}
-
-.ride-choice-time {
-  color: var(--brand);
-  font-size: 1.28rem;
-}
-
-.ride-choice-details {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.ride-choice-details small {
-  color: var(--muted);
-  line-height: 1.4;
-}
-
-.ride-choice-indicator {
-  min-width: 52px;
-  padding: 6px 8px;
-  border-radius: 999px;
-  background: rgba(23, 63, 53, 0.08);
-  color: var(--brand);
-  font-size: 0.78rem;
-  font-weight: 800;
-  text-align: center;
-}
-
-.ride-choice-button.is-selected .ride-choice-indicator,
-.ride-choice-button.is-pending .ride-choice-indicator {
-  background: var(--brand);
-  color: #fffaf3;
 }
 
 .query-submit-button {
@@ -975,17 +939,7 @@ h3 {
     white-space: nowrap;
   }
 
-  .ride-choice-panel {
-    padding: 15px;
-  }
-
-  .ride-choice-button {
-    grid-template-columns: 56px minmax(0, 1fr);
-    gap: 10px;
-  }
-
-  .ride-choice-indicator {
-    grid-column: 1 / -1;
+  .timeline-item .trip-choice-action {
     width: 100%;
   }
 

@@ -64,7 +64,13 @@
         <span class="query-reference" id="queryReferenceText">待查询</span>
       </div>
 
-      <article class="next-card">
+      <p class="ride-choice-prompt" id="rideChoicePrompt" hidden>
+        <span class="pilot-badge">内测</span>
+        请您选择您此次准备乘坐的班车，后续我们将根据您的需求分析优化班车运行。
+      </p>
+      <p class="ride-choice-status" id="rideChoiceStatus" aria-live="polite" hidden>点击班次即可提交，之后仍可改选。</p>
+
+      <article class="next-card" id="nextCard">
         <div class="next-top">
           <p class="card-label" id="selectedStopLabel">一号院待查询</p>
           <p class="next-day" id="nextDayLabel">--</p>
@@ -75,17 +81,10 @@
         <p class="wait-text" id="waitText">查询后会显示最近一班。</p>
         <p class="trip-meta" id="tripMeta" hidden></p>
         <p class="secondary-trip" id="secondaryTrip"></p>
+        <button class="trip-choice-action trip-choice-action-primary" id="nextRideChoiceButton" data-ride-choice-index="0" type="button" hidden>
+          选择最近一班
+        </button>
       </article>
-
-      <section class="ride-choice-panel" id="rideChoicePanel" aria-labelledby="rideChoiceTitle" hidden>
-        <div class="ride-choice-heading">
-          <span class="pilot-badge">内测</span>
-          <h3 id="rideChoiceTitle">乘车意向</h3>
-        </div>
-        <p class="ride-choice-prompt">请您选择您此次准备乘坐的班车，后续我们将根据您的需求分析优化班车运行。</p>
-        <div class="ride-choice-list" id="rideChoiceList" role="group" aria-label="选择准备乘坐的班车"></div>
-        <p class="ride-choice-status" id="rideChoiceStatus" aria-live="polite">点击班次即可提交，之后仍可改选。</p>
-      </section>
     </section>
 
     <section class="panel">

@@ -15,7 +15,7 @@ const INSTALL_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 const INSTALL_PROMPT_READY_WAIT_MS = 6500;
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
 const ANALYTICS_USER_COOKIE_NAME = "campus_link_user_id_v1";
-const APP_VERSION = "v20-pilot";
+const APP_VERSION = "v21-integrated-choice";
 const volatileStorage = new Map();
 let refreshedByServiceWorker = false;
 let analyticsMemoryUserId = "";
@@ -136,9 +136,10 @@ const elements = {
   secondaryTrip: document.getElementById("secondaryTrip"),
   timeline: document.getElementById("timeline"),
   timelineNote: document.getElementById("timelineNote"),
-  rideChoicePanel: document.getElementById("rideChoicePanel"),
-  rideChoiceList: document.getElementById("rideChoiceList"),
+  rideChoicePrompt: document.getElementById("rideChoicePrompt"),
   rideChoiceStatus: document.getElementById("rideChoiceStatus"),
+  nextCard: document.getElementById("nextCard"),
+  nextRideChoiceButton: document.getElementById("nextRideChoiceButton"),
   querySubmit: document.getElementById("querySubmit"),
   visitCounter: document.getElementById("visitCounter"),
   feedbackForm: document.getElementById("feedbackForm"),
@@ -245,7 +246,8 @@ function initializeEvents() {
   elements.queryDateTime.addEventListener("input", handleDraftQueryTimeChange);
   elements.queryDateTime.addEventListener("change", handleDraftQueryTimeChange);
   elements.querySubmit.addEventListener("click", handleQuerySubmit);
-  elements.rideChoiceList.addEventListener("click", handleRideChoiceClick);
+  elements.nextRideChoiceButton.addEventListener("click", handleRideChoiceClick);
+  elements.timeline.addEventListener("click", handleRideChoiceClick);
   elements.feedbackForm.addEventListener("submit", handleFeedbackSubmit);
 }
 
@@ -821,7 +823,7 @@ async function handleQuerySubmit(event) {
 
   if (rideChoicePilotEnabled && trips.length) {
     window.requestAnimationFrame(() => {
-      elements.rideChoicePanel.scrollIntoView({
+      elements.nextCard.scrollIntoView({
         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
         block: "nearest",
       });
@@ -844,13 +846,13 @@ async function handleRideChoiceClick(event) {
 
   if (query.selectedRideChoiceIndex === choiceIndex) {
     query.rideChoiceStatus = "saved";
-    renderRideChoice(query.date);
+    render();
     return;
   }
 
   query.pendingRideChoiceIndex = choiceIndex;
   query.rideChoiceStatus = "saving";
-  renderRideChoice(query.date);
+  render();
 
   try {
     await trackAnalytics("ride_choice", buildRideChoicePayload(query, selectedTrip));
@@ -861,7 +863,7 @@ async function handleRideChoiceClick(event) {
   } finally {
     query.pendingRideChoiceIndex = null;
     if (state.lastQuery === query) {
-      renderRideChoice(query.date);
+      render();
     }
   }
 }
@@ -1206,7 +1208,7 @@ function render() {
   }
 
   renderMainTrip(state.lastQuery.date, state.lastQuery.stopId);
-  renderRideChoice(state.lastQuery.date);
+  renderRideChoiceGuidance();
   renderTimeline(state.lastQuery.date, state.lastQuery.stopId);
 }
 
@@ -1256,9 +1258,10 @@ function renderEmptyResult() {
   elements.tripMeta.hidden = true;
   elements.tripMeta.textContent = "";
   elements.secondaryTrip.textContent = "";
-  elements.rideChoicePanel.hidden = true;
-  elements.rideChoiceList.innerHTML = "";
+  elements.rideChoicePrompt.hidden = true;
+  elements.rideChoiceStatus.hidden = true;
   elements.rideChoiceStatus.textContent = "点击班次即可提交，之后仍可改选。";
+  elements.nextRideChoiceButton.hidden = true;
   elements.timeline.innerHTML = "";
   elements.timelineNote.textContent = "点击查询后显示后续班次。";
 }
@@ -1268,7 +1271,7 @@ function setPendingQueryStatus() {
 }
 
 function renderMainTrip(queryDate, stopId) {
-  const trips = getUpcomingTrips(queryDate, stopId, 2);
+  const trips = state.lastQuery?.trips || getUpcomingTrips(queryDate, stopId, 6);
   const nextTrip = trips[0];
   const secondTrip = trips[1];
 
@@ -1282,6 +1285,7 @@ function renderMainTrip(queryDate, stopId) {
     elements.tripMeta.hidden = true;
     elements.tripMeta.textContent = "";
     elements.secondaryTrip.textContent = "";
+    elements.nextRideChoiceButton.hidden = true;
     return;
   }
 
@@ -1294,50 +1298,19 @@ function renderMainTrip(queryDate, stopId) {
   elements.secondaryTrip.innerHTML = secondTrip
     ? `再下一班：${secondTrip.lineLabel} · ${formatTripShortDateTime(secondTrip.boardingDate, secondTrip)}`
     : "当前筛选下暂无再下一班。";
+  configureRideChoiceButton(elements.nextRideChoiceButton, 0, state.lastQuery, "选择最近一班");
 }
 
-function renderRideChoice(queryDate) {
+function renderRideChoiceGuidance() {
   const query = state.lastQuery;
   const trips = query?.trips || [];
-  elements.rideChoicePanel.hidden = !rideChoicePilotEnabled || !trips.length;
-  elements.rideChoiceList.innerHTML = "";
+  const isVisible = rideChoicePilotEnabled && trips.length > 0;
+  elements.rideChoicePrompt.hidden = !isVisible;
+  elements.rideChoiceStatus.hidden = !isVisible;
 
-  if (elements.rideChoicePanel.hidden) {
+  if (!isVisible) {
     return;
   }
-
-  trips.forEach((trip, index) => {
-    const button = document.createElement("button");
-    const isSelected = query.selectedRideChoiceIndex === index;
-    const isPending = query.pendingRideChoiceIndex === index;
-    button.type = "button";
-    button.className = "ride-choice-button";
-    button.dataset.rideChoiceIndex = String(index);
-    button.disabled = query.pendingRideChoiceIndex !== null;
-    button.classList.toggle("is-selected", isSelected);
-    button.classList.toggle("is-pending", isPending);
-    button.setAttribute("aria-pressed", isSelected ? "true" : "false");
-
-    const time = document.createElement("strong");
-    time.className = "ride-choice-time";
-    time.textContent = formatTime(trip.boardingDate);
-
-    const details = document.createElement("span");
-    details.className = "ride-choice-details";
-    const line = document.createElement("b");
-    line.textContent = `${trip.lineLabel}${isCollegeShuttle(trip) ? "（快车）" : ""}`;
-    const meta = document.createElement("small");
-    meta.textContent = `${getReferenceDayLabel(trip.boardingDate, queryDate)} · ${describeWait(queryDate, trip.boardingDate)} · ${trip.note || "按时刻表发车"}`;
-    details.append(line, meta);
-
-    const indicator = document.createElement("span");
-    indicator.className = "ride-choice-indicator";
-    indicator.setAttribute("aria-hidden", "true");
-    indicator.textContent = isPending ? "提交中" : isSelected ? "已选择" : "选择";
-
-    button.append(time, details, indicator);
-    elements.rideChoiceList.append(button);
-  });
 
   const selectedTrip = query.trips[query.selectedRideChoiceIndex];
   if (query.rideChoiceStatus === "saving") {
@@ -1351,8 +1324,26 @@ function renderRideChoice(queryDate) {
   }
 }
 
+function configureRideChoiceButton(button, choiceIndex, query, defaultLabel = "选择此班") {
+  const isVisible = rideChoicePilotEnabled && Boolean(query?.trips?.[choiceIndex]);
+  button.hidden = !isVisible;
+
+  if (!isVisible) {
+    return;
+  }
+
+  const isSelected = query.selectedRideChoiceIndex === choiceIndex;
+  const isPending = query.pendingRideChoiceIndex === choiceIndex;
+  button.dataset.rideChoiceIndex = String(choiceIndex);
+  button.disabled = query.pendingRideChoiceIndex !== null;
+  button.classList.toggle("is-selected", isSelected);
+  button.classList.toggle("is-pending", isPending);
+  button.setAttribute("aria-pressed", isSelected ? "true" : "false");
+  button.textContent = isPending ? "正在提交…" : isSelected ? "已选择此班" : defaultLabel;
+}
+
 function renderTimeline(queryDate, stopId) {
-  const trips = getUpcomingTrips(queryDate, stopId, 7);
+  const trips = state.lastQuery?.trips || getUpcomingTrips(queryDate, stopId, 6);
 
   elements.timeline.innerHTML = "";
 
@@ -1365,7 +1356,8 @@ function renderTimeline(queryDate, stopId) {
     return;
   }
 
-  trips.slice(1).forEach((trip) => {
+  trips.slice(1).forEach((trip, index) => {
+    const choiceIndex = index + 1;
     const item = document.createElement("article");
     item.className = "timeline-item";
     item.innerHTML = `
@@ -1377,10 +1369,15 @@ function renderTimeline(queryDate, stopId) {
       <p class="timeline-wait">${describeWait(queryDate, trip.boardingDate)} · ${formatShortDateTime(trip.boardingDate)}</p>
       <p class="timeline-meta">${trip.note || "按来源时刻表显示。"}</p>
     `;
+    const choiceButton = document.createElement("button");
+    choiceButton.className = "trip-choice-action";
+    choiceButton.type = "button";
+    configureRideChoiceButton(choiceButton, choiceIndex, state.lastQuery);
+    item.appendChild(choiceButton);
     elements.timeline.appendChild(item);
   });
 
   elements.timelineNote.textContent = trips.length > 1
-    ? "已按发车时间排序，展示最近 6 个后续班次。"
+    ? `已按发车时间排序，展示最近 ${trips.length - 1} 个后续班次。`
     : "当前查询下只找到这一班。";
 }

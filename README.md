@@ -68,7 +68,7 @@ DELETE FROM sqlite_sequence WHERE name IN ('visits', 'demands', 'ride_choices');
 https://nudtbus.online/?ride-choice-test=1
 ```
 
-页面会移除地址栏中的内测参数，并在当前浏览器保存开关。此后点击查询，就会在结果下方显示 6 个可直接点击的班次；改选时只保留最终选择。后台可在 `stats.html` 的“内测乘车意向”区域查看，Excel 导出中也会新增“乘车意向”工作表。
+页面会移除地址栏中的内测参数，并在当前浏览器保存开关。此后点击查询，可直接在“最近一班”卡片或“后面几班”列表中选择准备乘坐的班次；改选时只保留最终选择。后台可在 `stats.html` 的“内测乘车意向”区域查看，Excel 导出中也会新增“乘车意向”工作表。
 
 在该浏览器停止内测：
 
