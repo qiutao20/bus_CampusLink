@@ -1,4 +1,4 @@
-const CACHE_NAME = "campus-link-static-v19";
+const CACHE_NAME = "campus-link-static-v20-pilot";
 const STATIC_ASSETS = [
   "./",
   "./index.html",

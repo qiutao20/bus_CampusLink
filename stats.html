@@ -54,6 +54,18 @@
 
     <section class="stats-metrics" id="summaryGrid" aria-label="核心指标"></section>
 
+    <section class="panel" aria-label="内测乘车意向">
+      <div class="stats-panel-head">
+        <h2>内测乘车意向</h2>
+        <span class="stats-caption">用户主动选择准备乘坐的班次；同一次查询改选时只保留最终结果</span>
+      </div>
+      <div class="stats-user-summary" id="rideChoiceGrid" aria-label="乘车意向指标"></div>
+      <div class="stats-bars" id="rideChoiceBars"></div>
+      <div class="stats-table-wrap">
+        <table class="stats-table" id="recentRideChoiceTable"></table>
+      </div>
+    </section>
+
     <section class="stats-chart-grid" aria-label="趋势图表">
       <article class="panel stats-chart-panel">
         <div class="stats-panel-head">
@@ -89,9 +101,10 @@
         <label class="stats-field">
           <span class="field-label">数据范围</span>
           <select class="time-input" id="manageTarget">
-            <option value="all">访问和需求</option>
+            <option value="all">访问、需求和乘车意向</option>
             <option value="visits">仅访问</option>
             <option value="demands">仅需求</option>
+            <option value="ride_choices">仅乘车意向</option>
           </select>
         </label>
 
@@ -110,7 +123,7 @@
     <section class="panel stats-export" aria-label="数据导出">
       <div class="stats-panel-head">
         <h2>数据导出</h2>
-        <span class="stats-caption">按记录时间导出访问、查询和用户池</span>
+        <span class="stats-caption">按记录时间导出访问、查询、乘车意向和用户池</span>
       </div>
 
       <div class="stats-export-grid">

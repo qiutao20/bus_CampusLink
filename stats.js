@@ -20,6 +20,9 @@ const elements = {
   downloadExport: document.getElementById("downloadExport"),
   exportStatus: document.getElementById("exportStatus"),
   summaryGrid: document.getElementById("summaryGrid"),
+  rideChoiceGrid: document.getElementById("rideChoiceGrid"),
+  rideChoiceBars: document.getElementById("rideChoiceBars"),
+  recentRideChoiceTable: document.getElementById("recentRideChoiceTable"),
   trafficChart: document.getElementById("trafficChart"),
   userChart: document.getElementById("userChart"),
   userPoolGrid: document.getElementById("userPoolGrid"),
@@ -242,7 +245,7 @@ async function handleDownloadExport() {
     const filename = `campuslink-analytics-${range.startDate}-to-${range.endDate}.xlsx`;
     downloadBlob(workbook, filename);
     const truncatedText = data.truncated ? "，部分工作表达到导出上限" : "";
-    setExportStatus(`已导出：访问 ${formatNumber(data.counts?.visits)} 条、需求 ${formatNumber(data.counts?.demands)} 条、用户 ${formatNumber(data.counts?.users)} 个${truncatedText}。`);
+    setExportStatus(`已导出：访问 ${formatNumber(data.counts?.visits)} 条、需求 ${formatNumber(data.counts?.demands)} 条、乘车意向 ${formatNumber(data.counts?.rideChoices)} 条、用户 ${formatNumber(data.counts?.users)} 个${truncatedText}。`);
   } catch (error) {
     setExportStatus(error.message || "导出失败。");
   } finally {
@@ -279,6 +282,7 @@ async function fetchExportData(range) {
 
 function renderStats(data) {
   renderMetrics(data);
+  renderRideChoiceStats(data);
   renderLineChart(elements.trafficChart, data.trends || [], [
     { key: "visits", label: "访问量", color: "#177f68" },
     { key: "demands", label: "查询量", color: "#df8b32" },
@@ -305,6 +309,38 @@ function renderStats(data) {
     { header: "匹配班次", value: (row) => formatMatchedTrip(row) },
     { header: "记录时间", value: (row) => formatDateTime(row.created_at) },
   ], data.recentDemands);
+}
+
+function renderRideChoiceStats(data) {
+  const choices = data.rideChoices || {};
+  clear(elements.rideChoiceGrid);
+  [
+    ["全部选择", data.totals?.rideChoices, "内测开始以来"],
+    ["周期选择", choices.period, "所选时间范围"],
+    ["选择用户", choices.users, "周期内匿名去重"],
+  ].forEach(([label, value, hint]) => {
+    const item = document.createElement("div");
+    item.className = "stats-user-item";
+    const labelElement = document.createElement("span");
+    labelElement.textContent = label;
+    const valueElement = document.createElement("strong");
+    valueElement.textContent = formatNumber(value);
+    const hintElement = document.createElement("small");
+    hintElement.textContent = hint;
+    item.append(labelElement, valueElement, hintElement);
+    elements.rideChoiceGrid.append(item);
+  });
+
+  renderBars(elements.rideChoiceBars, choices.departures || [], (row) => (
+    `${row.origin_label || "未知"} · ${row.selected_line || "未知线路"} · ${row.selected_departure || "--:--"}`
+  ));
+
+  renderTable(elements.recentRideChoiceTable, [
+    { header: "选择时间", value: (row) => formatDateTime(row.updated_at) },
+    { header: "路线", value: (row) => `${row.origin_label || "未知"} -> ${row.destination_label || "未知"}` },
+    { header: "准备乘坐", value: (row) => `${row.selected_line || "未知线路"} · ${formatLocalDateTime(row.selected_boarding_at_local)}` },
+    { header: "预计等待", value: (row) => `${formatNumber(row.selected_wait_minutes)} 分钟`, align: "right" },
+  ], choices.recent || []);
 }
 
 function renderUserPool(users) {
@@ -351,6 +387,8 @@ function renderMetrics(data) {
     ["总需求", data.totals.demands, "上线以来点击查询次数"],
     ["周期访问", data.period.visits, "所选时间范围"],
     ["周期需求", data.period.demands, "所选时间范围"],
+    ["总乘车意向", data.totals.rideChoices, "内测主动选择"],
+    ["周期乘车意向", data.period.rideChoices, "所选时间范围"],
   ].forEach(([label, value, hint]) => {
     const card = document.createElement("article");
     card.className = "stat-card";
@@ -546,6 +584,10 @@ function renderEmptyState() {
   });
   renderTable(elements.departureTable, [{ header: "状态", value: () => "暂无数据" }], []);
   renderTable(elements.recentTable, [{ header: "状态", value: () => "暂无数据" }], []);
+  renderRideChoiceStats({
+    totals: { rideChoices: 0 },
+    rideChoices: { period: 0, users: 0, departures: [], recent: [] },
+  });
   renderUserPool({
     total: 0,
     todayNew: 0,
@@ -695,9 +737,10 @@ function buildAnalyticsWorkbook(data) {
     {
       name: "查询需求",
       rows: [
-        ["ID", "用户ID", "记录时间", "事件本地时间", "上车点", "目的地", "查询时间", "查询本地时间", "运行日", "匹配线路", "发车", "上车时间", "上车本地时间", "备注", "时区", "设备类型", "浏览器类型", "操作系统类型", "访问方式"],
+        ["ID", "查询ID", "用户ID", "记录时间", "事件本地时间", "上车点", "目的地", "查询时间", "查询本地时间", "运行日", "匹配线路", "发车", "上车时间", "上车本地时间", "备注", "时区", "设备类型", "浏览器类型", "操作系统类型", "访问方式"],
         ...(data.demands || []).map((row) => [
           row.id,
+          row.query_id,
           row.user_id,
           row.created_at,
           row.event_local_date_time,
@@ -711,6 +754,35 @@ function buildAnalyticsWorkbook(data) {
           row.matched_boarding_at,
           row.matched_boarding_at_local,
           row.matched_note,
+          row.timezone,
+          row.device_type,
+          row.browser_type,
+          row.os_type,
+          row.access_mode,
+        ]),
+      ],
+    },
+    {
+      name: "乘车意向",
+      rows: [
+        ["ID", "查询ID", "用户ID", "首次选择时间", "最后修改时间", "事件本地时间", "上车点", "目的地", "查询时间", "查询本地时间", "选择线路", "选择发车", "选择上车时间", "选择上车本地时间", "预计等待分钟", "备注", "时区", "设备类型", "浏览器类型", "操作系统类型", "访问方式"],
+        ...(data.rideChoices || []).map((row) => [
+          row.id,
+          row.query_id,
+          row.user_id,
+          row.created_at,
+          row.updated_at,
+          row.event_local_date_time,
+          row.origin_label || row.origin_stop,
+          row.destination_label || row.destination_stop,
+          row.query_date_time,
+          row.query_date_time_local,
+          row.selected_line,
+          row.selected_departure,
+          row.selected_boarding_at,
+          row.selected_boarding_at_local,
+          row.selected_wait_minutes,
+          row.selected_note,
           row.timezone,
           row.device_type,
           row.browser_type,
@@ -1023,11 +1095,13 @@ function formatUserDateTime(value) {
 function formatManagementResult(data) {
   const deletedVisits = data.deleted?.visits || 0;
   const deletedDemands = data.deleted?.demands || 0;
+  const deletedRideChoices = data.deleted?.rideChoices || 0;
   const totalVisits = data.totals?.visits || 0;
   const totalDemands = data.totals?.demands || 0;
+  const totalRideChoices = data.totals?.rideChoices || 0;
   const cutoffText = data.cutoff ? `，删除 ${formatDateTime(data.cutoff)} 之前的数据` : "";
 
-  return `已完成：删除访问 ${formatNumber(deletedVisits)} 条、需求 ${formatNumber(deletedDemands)} 条${cutoffText}。当前剩余访问 ${formatNumber(totalVisits)} 条、需求 ${formatNumber(totalDemands)} 条。`;
+  return `已完成：删除访问 ${formatNumber(deletedVisits)} 条、需求 ${formatNumber(deletedDemands)} 条、乘车意向 ${formatNumber(deletedRideChoices)} 条${cutoffText}。当前剩余访问 ${formatNumber(totalVisits)} 条、需求 ${formatNumber(totalDemands)} 条、乘车意向 ${formatNumber(totalRideChoices)} 条。`;
 }
 
 function getTargetLabel(target) {
@@ -1037,5 +1111,8 @@ function getTargetLabel(target) {
   if (target === "demands") {
     return "需求数据";
   }
-  return "访问和需求数据";
+  if (target === "ride_choices") {
+    return "乘车意向数据";
+  }
+  return "访问、需求和乘车意向数据";
 }

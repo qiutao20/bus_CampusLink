@@ -60,14 +60,26 @@ export async function onRequest(context) {
   }
 
   const body = await readJsonBody(request);
-  if (!body || !["visit", "demand"].includes(body.type)) {
+  if (!body || !["visit", "demand", "ride_choice"].includes(body.type)) {
     return json({ ok: false, error: "Invalid analytics event" }, 400);
+  }
+
+  if (body.type === "ride_choice") {
+    const selectedTrip = body.payload?.selectedTrip || {};
+    if (!asEventId(body.payload?.queryId)) {
+      return json({ ok: false, error: "Invalid ride choice query ID" }, 400);
+    }
+    if (!asText(selectedTrip.lineLabel, 40) || !parseIsoDateTime(selectedTrip.boardingDateTime)) {
+      return json({ ok: false, error: "Invalid selected ride choice" }, 400);
+    }
   }
 
   if (body.type === "visit") {
     await recordVisit(env.CAMPUSLINK_DB, body.payload || {});
-  } else {
+  } else if (body.type === "demand") {
     await recordDemand(env.CAMPUSLINK_DB, body.payload || {});
+  } else {
+    await recordRideChoice(env.CAMPUSLINK_DB, body.payload || {});
   }
 
   return json({ ok: true, ...(await loadSummary(env.CAMPUSLINK_DB)) });
@@ -146,6 +158,7 @@ async function ensureSchema(db) {
       CREATE TABLE IF NOT EXISTS demands (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         created_at TEXT NOT NULL,
+        query_id TEXT,
         user_id TEXT,
         timezone TEXT,
         device_type TEXT,
@@ -166,6 +179,34 @@ async function ensureSchema(db) {
         matched_boarding_at TEXT,
         matched_boarding_at_local TEXT,
         matched_note TEXT
+      )
+    `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS ride_choices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        query_id TEXT NOT NULL UNIQUE,
+        user_id TEXT,
+        timezone TEXT,
+        device_type TEXT,
+        browser_type TEXT,
+        os_type TEXT,
+        access_mode TEXT,
+        event_local_date_time TEXT,
+        event_local_day TEXT,
+        origin_stop TEXT,
+        origin_label TEXT,
+        destination_stop TEXT,
+        destination_label TEXT,
+        query_date_time TEXT,
+        query_date_time_local TEXT,
+        selected_line TEXT,
+        selected_departure TEXT,
+        selected_boarding_at TEXT,
+        selected_boarding_at_local TEXT,
+        selected_wait_minutes INTEGER,
+        selected_note TEXT
       )
     `),
     db.prepare(`
@@ -200,6 +241,7 @@ async function ensureColumns(db) {
   await addColumnIfMissing(db, "visits", "os_type", "os_type TEXT");
   await addColumnIfMissing(db, "visits", "access_mode", "access_mode TEXT");
   await addColumnIfMissing(db, "demands", "user_id", "user_id TEXT");
+  await addColumnIfMissing(db, "demands", "query_id", "query_id TEXT");
   await addColumnIfMissing(db, "demands", "timezone", "timezone TEXT");
   await addColumnIfMissing(db, "demands", "device_type", "device_type TEXT");
   await addColumnIfMissing(db, "demands", "browser_type", "browser_type TEXT");
@@ -276,6 +318,7 @@ async function recordDemand(db, payload) {
   await db.prepare(`
     INSERT INTO demands (
       created_at,
+      query_id,
       user_id,
       timezone,
       device_type,
@@ -297,9 +340,10 @@ async function recordDemand(db, payload) {
       matched_boarding_at_local,
       matched_note
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).bind(
     new Date().toISOString(),
+    asEventId(payload.queryId),
     userId,
     timezone,
     clientContext.deviceType,
@@ -329,6 +373,91 @@ async function recordDemand(db, payload) {
     timezone,
     ...clientContext,
   });
+}
+
+async function recordRideChoice(db, payload) {
+  const selectedTrip = payload.selectedTrip || {};
+  const queryId = asEventId(payload.queryId);
+  const userId = asUserId(payload.userId);
+  const timezone = asText(payload.timezone, 64);
+  const eventLocalDateTime = asText(payload.eventLocalDateTime, 32);
+  const clientContext = getClientContext(payload);
+  const now = new Date().toISOString();
+
+  await db.prepare(`
+    INSERT INTO ride_choices (
+      created_at,
+      updated_at,
+      query_id,
+      user_id,
+      timezone,
+      device_type,
+      browser_type,
+      os_type,
+      access_mode,
+      event_local_date_time,
+      event_local_day,
+      origin_stop,
+      origin_label,
+      destination_stop,
+      destination_label,
+      query_date_time,
+      query_date_time_local,
+      selected_line,
+      selected_departure,
+      selected_boarding_at,
+      selected_boarding_at_local,
+      selected_wait_minutes,
+      selected_note
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(query_id) DO UPDATE SET
+      updated_at = excluded.updated_at,
+      user_id = excluded.user_id,
+      timezone = excluded.timezone,
+      device_type = excluded.device_type,
+      browser_type = excluded.browser_type,
+      os_type = excluded.os_type,
+      access_mode = excluded.access_mode,
+      event_local_date_time = excluded.event_local_date_time,
+      event_local_day = excluded.event_local_day,
+      origin_stop = excluded.origin_stop,
+      origin_label = excluded.origin_label,
+      destination_stop = excluded.destination_stop,
+      destination_label = excluded.destination_label,
+      query_date_time = excluded.query_date_time,
+      query_date_time_local = excluded.query_date_time_local,
+      selected_line = excluded.selected_line,
+      selected_departure = excluded.selected_departure,
+      selected_boarding_at = excluded.selected_boarding_at,
+      selected_boarding_at_local = excluded.selected_boarding_at_local,
+      selected_wait_minutes = excluded.selected_wait_minutes,
+      selected_note = excluded.selected_note
+  `).bind(
+    now,
+    now,
+    queryId,
+    userId,
+    timezone,
+    clientContext.deviceType,
+    clientContext.browserType,
+    clientContext.osType,
+    clientContext.accessMode,
+    eventLocalDateTime,
+    eventLocalDateTime.slice(0, 10),
+    asText(payload.originStop, 24),
+    asText(payload.originLabel, 24),
+    asText(payload.destinationStop, 24),
+    asText(payload.destinationLabel, 24),
+    asText(payload.queryDateTime, 40),
+    asText(payload.queryDateTimeLocal, 32),
+    asText(selectedTrip.lineLabel, 40),
+    asText(selectedTrip.departureTime, 16),
+    asText(selectedTrip.boardingDateTime, 40),
+    asText(selectedTrip.boardingDateTimeLocal, 32),
+    asBoundedInteger(selectedTrip.waitMinutes, 0, 20160),
+    asText(selectedTrip.note, 120),
+  ).run();
 }
 
 async function recordUserActivity(db, payload) {
@@ -408,14 +537,16 @@ function getClientContext(payload) {
 }
 
 async function loadSummary(db) {
-  const [visitRow, demandRow] = await Promise.all([
+  const [visitRow, demandRow, rideChoiceRow] = await Promise.all([
     db.prepare("SELECT COUNT(*) AS count FROM visits").first(),
     db.prepare("SELECT COUNT(*) AS count FROM demands").first(),
+    db.prepare("SELECT COUNT(*) AS count FROM ride_choices").first(),
   ]);
 
   return {
     visitCount: Number(visitRow?.count || 0),
     demandCount: Number(demandRow?.count || 0),
+    rideChoiceCount: Number(rideChoiceRow?.count || 0),
   };
 }
 
@@ -430,6 +561,10 @@ async function clearAnalyticsData(db, target) {
   if (includesTarget(target, "demands")) {
     statements.push(db.prepare("DELETE FROM demands"));
     statements.push(db.prepare("DELETE FROM sqlite_sequence WHERE name = 'demands'"));
+  }
+  if (includesTarget(target, "ride_choices")) {
+    statements.push(db.prepare("DELETE FROM ride_choices"));
+    statements.push(db.prepare("DELETE FROM sqlite_sequence WHERE name = 'ride_choices'"));
   }
 
   await db.batch(statements);
@@ -454,6 +589,9 @@ async function pruneAnalyticsData(db, target, retentionDays) {
   if (includesTarget(target, "demands")) {
     statements.push(db.prepare("DELETE FROM demands WHERE created_at < ?").bind(cutoff));
   }
+  if (includesTarget(target, "ride_choices")) {
+    statements.push(db.prepare("DELETE FROM ride_choices WHERE created_at < ?").bind(cutoff));
+  }
 
   await db.batch(statements);
   await rebuildUserSummary(db);
@@ -471,10 +609,12 @@ function buildManagementResult(before, after) {
     deleted: {
       visits: Math.max(0, Number(before.visitCount || 0) - Number(after.visitCount || 0)),
       demands: Math.max(0, Number(before.demandCount || 0) - Number(after.demandCount || 0)),
+      rideChoices: Math.max(0, Number(before.rideChoiceCount || 0) - Number(after.rideChoiceCount || 0)),
     },
     totals: {
       visits: Number(after.visitCount || 0),
       demands: Number(after.demandCount || 0),
+      rideChoices: Number(after.rideChoiceCount || 0),
     },
   };
 }
@@ -578,6 +718,7 @@ async function loadDemandSummary(db, url) {
     dailyUsers,
     recentDemands,
     users,
+    rideChoices,
   ] = await Promise.all([
     loadSummary(db),
     db.prepare("SELECT COUNT(*) AS count FROM visits WHERE created_at >= ? AND created_at < ?").bind(since, endAt).first(),
@@ -664,6 +805,7 @@ async function loadDemandSummary(db, url) {
       LIMIT 10
     `).bind(since, endAt)),
     loadUserSummary(db, since, endAt, localDay, userSort),
+    loadRideChoiceSummary(db, since, endAt),
   ]);
 
   return {
@@ -674,10 +816,12 @@ async function loadDemandSummary(db, url) {
     totals: {
       visits: Number(totals.visitCount || 0),
       demands: Number(totals.demandCount || 0),
+      rideChoices: Number(totals.rideChoiceCount || 0),
     },
     period: {
       visits: Number(visitPeriodRow?.count || 0),
       demands: Number(demandPeriodRow?.count || 0),
+      rideChoices: rideChoices.period,
     },
     origins: normalizeCountRows(origins),
     lines: normalizeCountRows(lines),
@@ -687,6 +831,53 @@ async function loadDemandSummary(db, url) {
     trends: mergeDailyTrends(startDate, endDate, dailyVisits, dailyDemands, dailyUsers),
     recentDemands,
     users,
+    rideChoices,
+  };
+}
+
+async function loadRideChoiceSummary(db, since, endAt) {
+  const [periodRow, departures, recent] = await Promise.all([
+    db.prepare(`
+      SELECT COUNT(*) AS count,
+             COUNT(DISTINCT NULLIF(user_id, '')) AS users
+      FROM ride_choices
+      WHERE created_at >= ? AND created_at < ?
+    `).bind(since, endAt).first(),
+    allResults(db.prepare(`
+      SELECT COALESCE(NULLIF(origin_label, ''), origin_stop, '未知') AS origin_label,
+             COALESCE(NULLIF(selected_line, ''), '未知线路') AS selected_line,
+             COALESCE(NULLIF(selected_departure, ''), '--:--') AS selected_departure,
+             COUNT(*) AS count
+      FROM ride_choices
+      WHERE created_at >= ? AND created_at < ?
+      GROUP BY 1, 2, 3
+      ORDER BY count DESC, origin_label ASC, selected_departure ASC
+      LIMIT 12
+    `).bind(since, endAt)),
+    allResults(db.prepare(`
+      SELECT updated_at,
+             origin_label,
+             destination_label,
+             query_date_time_local,
+             selected_line,
+             selected_departure,
+             selected_boarding_at_local,
+             selected_wait_minutes
+      FROM ride_choices
+      WHERE created_at >= ? AND created_at < ?
+      ORDER BY updated_at DESC
+      LIMIT 10
+    `).bind(since, endAt)),
+  ]);
+
+  return {
+    period: Number(periodRow?.count || 0),
+    users: Number(periodRow?.users || 0),
+    departures: normalizeCountRows(departures),
+    recent: recent.map((row) => ({
+      ...row,
+      selected_wait_minutes: Number(row.selected_wait_minutes || 0),
+    })),
   };
 }
 
@@ -739,7 +930,7 @@ async function loadUserSummary(db, since, endAt, localDay, userSort) {
 }
 
 async function loadAnalyticsExport(db, range) {
-  const [visits, demands, users] = await Promise.all([
+  const [visits, demands, rideChoices, users] = await Promise.all([
     allResults(db.prepare(`
       SELECT id,
              created_at,
@@ -760,6 +951,7 @@ async function loadAnalyticsExport(db, range) {
     allResults(db.prepare(`
       SELECT id,
              created_at,
+             query_id,
              user_id,
              timezone,
              device_type,
@@ -781,6 +973,36 @@ async function loadAnalyticsExport(db, range) {
              matched_boarding_at_local,
              matched_note
       FROM demands
+      WHERE created_at >= ? AND created_at < ?
+      ORDER BY id ASC
+      LIMIT ${EXPORT_ROW_LIMIT}
+    `).bind(range.startAt, range.endAt)),
+    allResults(db.prepare(`
+      SELECT id,
+             created_at,
+             updated_at,
+             query_id,
+             user_id,
+             timezone,
+             device_type,
+             browser_type,
+             os_type,
+             access_mode,
+             event_local_date_time,
+             event_local_day,
+             origin_stop,
+             origin_label,
+             destination_stop,
+             destination_label,
+             query_date_time,
+             query_date_time_local,
+             selected_line,
+             selected_departure,
+             selected_boarding_at,
+             selected_boarding_at_local,
+             selected_wait_minutes,
+             selected_note
+      FROM ride_choices
       WHERE created_at >= ? AND created_at < ?
       ORDER BY id ASC
       LIMIT ${EXPORT_ROW_LIMIT}
@@ -815,10 +1037,11 @@ async function loadAnalyticsExport(db, range) {
     startDate: range.startDate,
     endDate: range.endDate,
     limit: EXPORT_ROW_LIMIT,
-    truncated: visits.length >= EXPORT_ROW_LIMIT || demands.length >= EXPORT_ROW_LIMIT || users.length >= EXPORT_ROW_LIMIT,
+    truncated: visits.length >= EXPORT_ROW_LIMIT || demands.length >= EXPORT_ROW_LIMIT || rideChoices.length >= EXPORT_ROW_LIMIT || users.length >= EXPORT_ROW_LIMIT,
     counts: {
       visits: visits.length,
       demands: demands.length,
+      rideChoices: rideChoices.length,
       users: users.length,
     },
     visits,
@@ -826,6 +1049,12 @@ async function loadAnalyticsExport(db, range) {
       ...row,
       origin_label: row.origin_label || row.origin_stop || "",
       destination_label: row.destination_label || row.destination_stop || "",
+    })),
+    rideChoices: rideChoices.map((row) => ({
+      ...row,
+      origin_label: row.origin_label || row.origin_stop || "",
+      destination_label: row.destination_label || row.destination_stop || "",
+      selected_wait_minutes: Number(row.selected_wait_minutes || 0),
     })),
     users: users.map((row) => ({
       ...row,
@@ -958,7 +1187,7 @@ function parseRetentionDays(value) {
 
 function parseDataTarget(value) {
   const target = asText(value, 24);
-  if (["all", "visits", "demands"].includes(target)) {
+  if (["all", "visits", "demands", "ride_choices"].includes(target)) {
     return target;
   }
   return null;
@@ -1032,6 +1261,19 @@ function asAnalyticsCategory(value, maxLength) {
 function asUserId(value) {
   const text = asText(value, 80);
   return /^[A-Za-z0-9_-]{6,80}$/.test(text) ? text : "";
+}
+
+function asEventId(value) {
+  const text = asText(value, 100);
+  return /^[A-Za-z0-9_-]{8,100}$/.test(text) ? text : "";
+}
+
+function asBoundedInteger(value, min, max) {
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed)) {
+    return min;
+  }
+  return Math.min(max, Math.max(min, parsed));
 }
 
 function json(payload, status = 200) {

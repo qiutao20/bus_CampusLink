@@ -27,17 +27,18 @@
 
 - 打开页面：写入一条访问记录，并在页面底部显示累计访问量。
 - 点击“查询车次”：写入一条乘车需求，包含上车点、目标点、查询时间和匹配班次。
+- 内测用户在查询后选择准备乘坐的班次：按本次查询 ID 保存一条乘车意向；改选会更新原记录，不会重复计数。
 - 前端会在当前浏览器 `localStorage` 里生成匿名用户 ID，用于区分用户池和统计首末次使用时间；如果浏览器限制本地存储，会用同站点 cookie 和当前页面内存兜底。
 - 同时记录设备类型、浏览器类型、操作系统类型和访问方式等粗分类环境信息，不保存原始 User-Agent。
 - 不主动保存姓名、联系方式、IP 或 User-Agent。
-- `stats.html`：查看匿名聚合统计，包括总访问、总需求、访问/查询趋势、每日活跃用户趋势、用户池、上车点、线路、小时、日期和热门班次；用户池支持按首次/最后使用及访问/查询次数升降序排列，并支持最近 7 天、最近 1 个月或自选时间范围以及按时间段导出 Excel。
+- `stats.html`：查看匿名聚合统计，包括总访问、总需求、内测乘车意向、访问/查询趋势、每日活跃用户趋势、用户池、上车点、线路、小时、日期和热门班次；用户池支持按首次/最后使用及访问/查询次数升降序排列，并支持最近 7 天、最近 1 个月或自选时间范围以及按时间段导出 Excel。
 
 统计接口：
 
-- `POST /api/analytics`：写入访问或需求事件。
-- `GET /api/analytics`：返回总访问量和总需求量。
+- `POST /api/analytics`：写入访问、需求或内测乘车意向事件。
+- `GET /api/analytics`：返回总访问量、总需求量和乘车意向数。
 - `GET /api/analytics?summary=demands&days=30&start=YYYY-MM-DD&end=YYYY-MM-DD&startAt=...&endAt=...`：返回后台页使用的聚合统计和逐日趋势；日期参数由后台页按本地时区生成。
-- `GET /api/analytics?export=analytics&start=YYYY-MM-DD&end=YYYY-MM-DD&startAt=...&endAt=...`：返回后台页导出 Excel 所需的原始访问、查询和用户池数据，必须设置并携带 `ANALYTICS_ADMIN_TOKEN`。
+- `GET /api/analytics?export=analytics&start=YYYY-MM-DD&end=YYYY-MM-DD&startAt=...&endAt=...`：返回后台页导出 Excel 所需的原始访问、查询、乘车意向和用户池数据，必须设置并携带 `ANALYTICS_ADMIN_TOKEN`。
 - `DELETE /api/analytics`：后台数据管理接口，可清空统计或删除保留期之前的数据，必须设置并携带 `ANALYTICS_ADMIN_TOKEN`。
 
 如果在 Cloudflare Pages 环境变量中设置了 `ANALYTICS_ADMIN_TOKEN`，聚合统计接口会要求请求头 `X-Analytics-Token`，`stats.html` 会把你输入的 token 保存在当前浏览器的 `localStorage` 中。
@@ -47,14 +48,32 @@
 1. 确认 Cloudflare Pages 已设置 `ANALYTICS_ADMIN_TOKEN` 并重新部署。
 2. 打开 `/stats` 或 `/stats.html`。
 3. 在“后台 Token”中输入 token。
-4. 在“数据管理”里选择“访问和需求”，点击“清空所选数据”，按提示输入确认文字。
+4. 在“数据管理”里选择“访问、需求和乘车意向”，点击“清空所选数据”，按提示输入确认文字。
 
 也可以在 Cloudflare D1 控制台手动执行：
 
 ```sql
 DELETE FROM visits;
 DELETE FROM demands;
-DELETE FROM sqlite_sequence WHERE name IN ('visits', 'demands');
+DELETE FROM ride_choices;
+DELETE FROM analytics_users;
+DELETE FROM sqlite_sequence WHERE name IN ('visits', 'demands', 'ride_choices');
+```
+
+## 乘车意向内测
+
+乘车意向选择默认关闭，不影响普通线上用户。部署本版本后，在自己的浏览器访问一次：
+
+```text
+https://nudtbus.online/?ride-choice-test=1
+```
+
+页面会移除地址栏中的内测参数，并在当前浏览器保存开关。此后点击查询，就会在结果下方显示 6 个可直接点击的班次；改选时只保留最终选择。后台可在 `stats.html` 的“内测乘车意向”区域查看，Excel 导出中也会新增“乘车意向”工作表。
+
+在该浏览器停止内测：
+
+```text
+https://nudtbus.online/?ride-choice-test=0
 ```
 
 ## Cloudflare Pages 免费部署步骤
@@ -142,7 +161,7 @@ openssl rand -hex 24
 建议用子域名，例如：
 
 ```text
-bus.qiutao20.online
+nudtbus.online
 ```
 
 原因是 Cloudflare Pages 的自定义域名通常绑定到一个完整域名或子域名，不适合只绑定到 `qiutao20.online/bus_CampusLink` 这样的路径。
@@ -151,11 +170,11 @@ bus.qiutao20.online
 
 1. 在 Pages 项目进入 `Custom domains`。
 2. 选择 `Set up a domain`。
-3. 输入 `bus.qiutao20.online`。
+3. 输入 `nudtbus.online`。
 4. 如果 `qiutao20.online` 的 DNS 已经在 Cloudflare，Cloudflare 会自动帮你添加 CNAME。
 5. 如果 DNS 不在 Cloudflare，按页面提示到域名服务商处添加 CNAME，或者把 `qiutao20.online` 的 nameserver 切到 Cloudflare。
 
 部署完成后：
 
-- 查询页：`https://bus.qiutao20.online/`
-- 统计页：`https://bus.qiutao20.online/stats.html`
+- 查询页：`https://nudtbus.online/`
+- 统计页：`https://nudtbus.online/stats.html`
