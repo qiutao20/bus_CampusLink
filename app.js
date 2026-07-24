@@ -1298,7 +1298,7 @@ function renderMainTrip(queryDate, stopId) {
   elements.secondaryTrip.innerHTML = secondTrip
     ? `再下一班：${secondTrip.lineLabel} · ${formatTripShortDateTime(secondTrip.boardingDate, secondTrip)}`
     : "当前筛选下暂无再下一班。";
-  configureRideChoiceButton(elements.nextRideChoiceButton, 0, state.lastQuery, "选择最近一班");
+  configureRideChoiceButton(elements.nextRideChoiceButton, 0, state.lastQuery, "选择此班次");
 }
 
 function renderRideChoiceGuidance() {
@@ -1324,7 +1324,7 @@ function renderRideChoiceGuidance() {
   }
 }
 
-function configureRideChoiceButton(button, choiceIndex, query, defaultLabel = "选择此班") {
+function configureRideChoiceButton(button, choiceIndex, query, defaultLabel = "选择此班次") {
   const isVisible = rideChoicePilotEnabled && Boolean(query?.trips?.[choiceIndex]);
   button.hidden = !isVisible;
 
@@ -1339,7 +1339,7 @@ function configureRideChoiceButton(button, choiceIndex, query, defaultLabel = "�
   button.classList.toggle("is-selected", isSelected);
   button.classList.toggle("is-pending", isPending);
   button.setAttribute("aria-pressed", isSelected ? "true" : "false");
-  button.textContent = isPending ? "正在提交…" : isSelected ? "已选择此班" : defaultLabel;
+  button.textContent = isPending ? "正在提交…" : isSelected ? "已选择此班次" : defaultLabel;
 }
 
 function renderTimeline(queryDate, stopId) {
