@@ -405,12 +405,12 @@ h3 {
   flex-direction: column;
   gap: 4px;
   padding: 14px 16px;
-  border: 2px solid var(--brand);
+  border: 2px solid #c62828;
   border-left-width: 6px;
   border-radius: var(--radius-md);
-  background: #e7f2ed;
-  color: var(--brand);
-  box-shadow: 0 8px 20px rgba(23, 63, 53, 0.12);
+  background: #fff1f0;
+  color: #b42318;
+  box-shadow: 0 8px 20px rgba(180, 35, 24, 0.18);
 }
 
 .ride-choice-prompt-title {
@@ -419,7 +419,7 @@ h3 {
 }
 
 .ride-choice-prompt-copy {
-  color: var(--text);
+  color: #7a271a;
   font-size: 0.92rem;
   font-weight: 700;
 }
