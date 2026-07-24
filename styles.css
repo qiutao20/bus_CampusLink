@@ -393,17 +393,6 @@ h3 {
   font-size: 0.94rem;
 }
 
-.pilot-badge {
-  display: inline-flex;
-  margin-right: 6px;
-  padding: 4px 8px;
-  border-radius: 999px;
-  background: var(--highlight);
-  color: #fffaf3;
-  font-size: 0.72rem;
-  font-weight: 900;
-}
-
 .ride-choice-prompt,
 .ride-choice-status {
   margin: 12px 0 0;
@@ -412,7 +401,26 @@ h3 {
 }
 
 .ride-choice-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 2px solid var(--brand);
+  border-left-width: 6px;
+  border-radius: var(--radius-md);
+  background: #e7f2ed;
+  color: var(--brand);
+  box-shadow: 0 8px 20px rgba(23, 63, 53, 0.12);
+}
+
+.ride-choice-prompt-title {
+  font-size: 1.02rem;
+  font-weight: 900;
+}
+
+.ride-choice-prompt-copy {
   color: var(--text);
+  font-size: 0.92rem;
   font-weight: 700;
 }
 

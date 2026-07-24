@@ -315,7 +315,7 @@ function renderRideChoiceStats(data) {
   const choices = data.rideChoices || {};
   clear(elements.rideChoiceGrid);
   [
-    ["全部选择", data.totals?.rideChoices, "内测开始以来"],
+    ["全部选择", data.totals?.rideChoices, "功能上线以来"],
     ["周期选择", choices.period, "所选时间范围"],
     ["选择用户", choices.users, "周期内匿名去重"],
   ].forEach(([label, value, hint]) => {
@@ -387,7 +387,7 @@ function renderMetrics(data) {
     ["总需求", data.totals.demands, "上线以来点击查询次数"],
     ["周期访问", data.period.visits, "所选时间范围"],
     ["周期需求", data.period.demands, "所选时间范围"],
-    ["总乘车意向", data.totals.rideChoices, "内测主动选择"],
+    ["总乘车意向", data.totals.rideChoices, "用户主动选择"],
     ["周期乘车意向", data.period.rideChoices, "所选时间范围"],
   ].forEach(([label, value, hint]) => {
     const card = document.createElement("article");

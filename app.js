@@ -6,8 +6,6 @@ const EMAILJS_CONFIG = {
 
 const STOP_STORAGE_KEY = "campus-link-stop-preference";
 const ANALYTICS_USER_STORAGE_KEY = "campus-link-user-id-v1";
-const RIDE_CHOICE_PILOT_STORAGE_KEY = "campus-link-ride-choice-pilot-v1";
-const RIDE_CHOICE_PILOT_PARAM = "ride-choice-test";
 const INSTALL_PROMPT_STORAGE_KEY = "campus-link-install-prompt-dismissed-at-v5";
 const INSTALL_PROMPT_VISIT_COUNT_STORAGE_KEY = "campus-link-install-prompt-visit-count-v1";
 const INSTALL_PROMPT_MIN_VISITS = 2;
@@ -15,11 +13,11 @@ const INSTALL_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 const INSTALL_PROMPT_READY_WAIT_MS = 6500;
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
 const ANALYTICS_USER_COOKIE_NAME = "campus_link_user_id_v1";
-const APP_VERSION = "v21-integrated-choice";
+const APP_VERSION = "v22-public-ride-choice";
 const volatileStorage = new Map();
 let refreshedByServiceWorker = false;
 let analyticsMemoryUserId = "";
-const rideChoicePilotEnabled = initializeRideChoicePilot();
+const rideChoiceEnabled = true;
 
 const STOPS = {
   one: {
@@ -193,24 +191,6 @@ function readInitialStop() {
   return STOPS[storedStop] ? storedStop : "one";
 }
 
-function initializeRideChoicePilot() {
-  const url = new URL(window.location.href);
-  const requestedState = url.searchParams.get(RIDE_CHOICE_PILOT_PARAM);
-
-  if (requestedState === "1") {
-    writeLocalStorageValue(RIDE_CHOICE_PILOT_STORAGE_KEY, "1");
-  } else if (requestedState === "0") {
-    writeLocalStorageValue(RIDE_CHOICE_PILOT_STORAGE_KEY, "0");
-  }
-
-  if (requestedState !== null && window.history?.replaceState) {
-    url.searchParams.delete(RIDE_CHOICE_PILOT_PARAM);
-    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-  }
-
-  return readLocalStorageValue(RIDE_CHOICE_PILOT_STORAGE_KEY) === "1";
-}
-
 function initializeEvents() {
   elements.modeButtons.forEach((button) => {
     button.addEventListener("click", () => {
@@ -299,10 +279,6 @@ function initializeServiceWorker() {
 
 function initializeInstallPrompt() {
   if (!elements.installDialog) {
-    return;
-  }
-
-  if (rideChoicePilotEnabled) {
     return;
   }
 
@@ -821,7 +797,7 @@ async function handleQuerySubmit(event) {
   const nextTrip = trips[0] || null;
   trackAnalytics("demand", buildDemandPayload(queryId, queryDate, state.selectedStop, nextTrip)).catch(() => {});
 
-  if (rideChoicePilotEnabled && trips.length) {
+  if (rideChoiceEnabled && trips.length) {
     window.requestAnimationFrame(() => {
       elements.nextCard.scrollIntoView({
         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
@@ -1304,7 +1280,7 @@ function renderMainTrip(queryDate, stopId) {
 function renderRideChoiceGuidance() {
   const query = state.lastQuery;
   const trips = query?.trips || [];
-  const isVisible = rideChoicePilotEnabled && trips.length > 0;
+  const isVisible = rideChoiceEnabled && trips.length > 0;
   elements.rideChoicePrompt.hidden = !isVisible;
   elements.rideChoiceStatus.hidden = !isVisible;
 
@@ -1325,7 +1301,7 @@ function renderRideChoiceGuidance() {
 }
 
 function configureRideChoiceButton(button, choiceIndex, query, defaultLabel = "选择此班次") {
-  const isVisible = rideChoicePilotEnabled && Boolean(query?.trips?.[choiceIndex]);
+  const isVisible = rideChoiceEnabled && Boolean(query?.trips?.[choiceIndex]);
   button.hidden = !isVisible;
 
   if (!isVisible) {
