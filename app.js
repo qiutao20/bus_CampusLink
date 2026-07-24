@@ -13,7 +13,7 @@ const INSTALL_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 const INSTALL_PROMPT_READY_WAIT_MS = 6500;
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
 const ANALYTICS_USER_COOKIE_NAME = "campus_link_user_id_v1";
-const APP_VERSION = "v24-red-choice-buttons";
+const APP_VERSION = "v25-ride-choice-wording";
 const volatileStorage = new Map();
 let refreshedByServiceWorker = false;
 let analyticsMemoryUserId = "";
@@ -1274,7 +1274,7 @@ function renderMainTrip(queryDate, stopId) {
   elements.secondaryTrip.innerHTML = secondTrip
     ? `再下一班：${secondTrip.lineLabel} · ${formatTripShortDateTime(secondTrip.boardingDate, secondTrip)}`
     : "当前筛选下暂无再下一班。";
-  configureRideChoiceButton(elements.nextRideChoiceButton, 0, state.lastQuery, "选择此班次");
+  configureRideChoiceButton(elements.nextRideChoiceButton, 0, state.lastQuery, "我准备坐这班");
 }
 
 function renderRideChoiceGuidance() {
@@ -1300,7 +1300,7 @@ function renderRideChoiceGuidance() {
   }
 }
 
-function configureRideChoiceButton(button, choiceIndex, query, defaultLabel = "选择此班次") {
+function configureRideChoiceButton(button, choiceIndex, query, defaultLabel = "我准备坐这班") {
   const isVisible = rideChoiceEnabled && Boolean(query?.trips?.[choiceIndex]);
   button.hidden = !isVisible;
 
@@ -1315,7 +1315,7 @@ function configureRideChoiceButton(button, choiceIndex, query, defaultLabel = "�
   button.classList.toggle("is-selected", isSelected);
   button.classList.toggle("is-pending", isPending);
   button.setAttribute("aria-pressed", isSelected ? "true" : "false");
-  button.textContent = isPending ? "正在提交…" : isSelected ? "已选择此班次" : defaultLabel;
+  button.textContent = isPending ? "正在提交…" : isSelected ? "已选择这班" : defaultLabel;
 }
 
 function renderTimeline(queryDate, stopId) {
