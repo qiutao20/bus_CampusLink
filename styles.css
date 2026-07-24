@@ -437,9 +437,9 @@ h3 {
   min-width: 112px;
   margin-top: 12px;
   padding: 10px 16px;
-  border: 1px solid var(--choice-alert);
+  border: 1px solid var(--danger);
   border-radius: 999px;
-  background: var(--choice-alert);
+  background: var(--danger);
   color: #fffaf3;
   font: inherit;
   font-size: 0.9rem;
@@ -452,24 +452,24 @@ h3 {
   width: 100%;
   min-height: 46px;
   border-radius: var(--radius-md);
-  background: var(--choice-alert);
+  background: var(--danger);
   color: #fffaf3;
 }
 
 .trip-choice-action:hover {
-  border-color: var(--choice-alert);
+  border-color: var(--danger);
   transform: translateY(-1px);
 }
 
 .trip-choice-action:focus-visible {
-  outline: 3px solid rgba(198, 40, 40, 0.3);
+  outline: 3px solid rgba(167, 72, 40, 0.3);
   outline-offset: 2px;
 }
 
 .trip-choice-action.is-selected,
 .trip-choice-action.is-pending {
-  border-color: var(--choice-alert);
-  background: var(--choice-alert);
+  border-color: var(--danger);
+  background: var(--danger);
   color: #fffaf3;
 }
 

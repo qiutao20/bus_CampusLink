@@ -1,4 +1,4 @@
-const CACHE_NAME = "campus-link-static-v25-ride-choice-wording";
+const CACHE_NAME = "campus-link-static-v26-brown-choice-buttons";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
