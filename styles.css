@@ -502,6 +502,34 @@ h3 {
   font-size: 0.88rem;
 }
 
+.friendly-links {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 18px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.friendly-links a {
+  color: var(--danger);
+  font-weight: 800;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(167, 72, 40, 0.35);
+}
+
+.friendly-links a:hover {
+  border-bottom-color: var(--danger);
+}
+
+.friendly-links a:focus-visible {
+  outline: 3px solid rgba(167, 72, 40, 0.3);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
 .install-dialog {
   position: fixed;
   inset: 0;
