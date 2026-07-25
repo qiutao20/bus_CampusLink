@@ -121,6 +121,7 @@ const SERVICES = [
 const elements = {
   currentTime: document.getElementById("currentTime"),
   currentDate: document.getElementById("currentDate"),
+  queryResultPanel: document.getElementById("queryResultPanel"),
   activeScheduleLabel: document.getElementById("activeScheduleLabel"),
   queryReferenceText: document.getElementById("queryReferenceText"),
   queryDateTime: document.getElementById("queryDateTime"),
@@ -797,14 +798,12 @@ async function handleQuerySubmit(event) {
   const nextTrip = trips[0] || null;
   trackAnalytics("demand", buildDemandPayload(queryId, queryDate, state.selectedStop, nextTrip)).catch(() => {});
 
-  if (rideChoiceEnabled && trips.length) {
-    window.requestAnimationFrame(() => {
-      elements.nextCard.scrollIntoView({
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-        block: "nearest",
-      });
+  window.requestAnimationFrame(() => {
+    elements.queryResultPanel.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "start",
     });
-  }
+  });
 }
 
 async function handleRideChoiceClick(event) {

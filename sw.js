@@ -1,4 +1,4 @@
-const CACHE_NAME = "campus-link-static-v27-friendly-link";
+const CACHE_NAME = "campus-link-static-v28-query-auto-scroll";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
