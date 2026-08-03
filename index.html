@@ -134,6 +134,16 @@
     </div>
   </div>
 
+  <div class="notice-dialog" id="holidayNoticeDialog" role="dialog" aria-modal="true" aria-labelledby="holidayNoticeTitle" aria-describedby="holidayNoticeBody" hidden>
+    <div class="notice-card">
+      <button class="notice-close-button" id="holidayNoticeCloseButton" type="button" aria-label="关闭假期停运提醒">x</button>
+      <p class="eyebrow">假期提醒</p>
+      <h2 id="holidayNoticeTitle">假期期间班车停运</h2>
+      <p class="notice-copy" id="holidayNoticeBody">自 2026 年 8 月 3 日起，假期期间班车停运，请勿按页面班次候车。2026 年 8 月 29 日及之后不再显示此提醒，具体安排请以学校最新通知为准。</p>
+      <button class="notice-primary-button" id="holidayNoticeConfirmButton" type="button">知道了</button>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
   <script src="./app.js"></script>
 </body>
