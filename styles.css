@@ -554,11 +554,13 @@ h3 {
   margin-top: 8px;
 }
 
-.install-copy {
+.install-copy,
+.notice-copy {
   margin-top: 10px;
 }
 
-.install-close-button {
+.install-close-button,
+.notice-close-button {
   position: absolute;
   top: 12px;
   right: 12px;
@@ -617,6 +619,48 @@ h3 {
 .install-primary-button:disabled {
   cursor: progress;
   opacity: 0.72;
+}
+
+.notice-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(31, 45, 42, 0.46);
+}
+
+.notice-card {
+  position: relative;
+  width: min(430px, 100%);
+  padding: 22px;
+  border: 1px solid rgba(167, 72, 40, 0.24);
+  border-radius: var(--radius-lg);
+  background: #fffdf8;
+  box-shadow: 0 24px 60px rgba(23, 63, 53, 0.24);
+}
+
+.notice-card h2 {
+  margin-top: 8px;
+  color: var(--danger);
+}
+
+.notice-copy {
+  color: #6f3525;
+}
+
+.notice-primary-button {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 18px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--danger);
+  color: #fffaf3;
+  font-weight: 900;
+  cursor: pointer;
 }
 
 .feedback-form {

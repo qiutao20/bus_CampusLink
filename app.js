@@ -11,9 +11,11 @@ const INSTALL_PROMPT_VISIT_COUNT_STORAGE_KEY = "campus-link-install-prompt-visit
 const INSTALL_PROMPT_MIN_VISITS = 2;
 const INSTALL_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 const INSTALL_PROMPT_READY_WAIT_MS = 6500;
+const HOLIDAY_NOTICE_START_DATE = "2026-08-03";
+const HOLIDAY_NOTICE_END_EXCLUSIVE_DATE = "2026-08-29";
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
 const ANALYTICS_USER_COOKIE_NAME = "campus_link_user_id_v1";
-const APP_VERSION = "v27-friendly-link";
+const APP_VERSION = "v29-holiday-notice";
 const volatileStorage = new Map();
 let refreshedByServiceWorker = false;
 let analyticsMemoryUserId = "";
@@ -152,6 +154,9 @@ const elements = {
   installPrimaryButton: document.getElementById("installPrimaryButton"),
   installSecondaryButton: document.getElementById("installSecondaryButton"),
   installCloseButton: document.getElementById("installCloseButton"),
+  holidayNoticeDialog: document.getElementById("holidayNoticeDialog"),
+  holidayNoticeConfirmButton: document.getElementById("holidayNoticeConfirmButton"),
+  holidayNoticeCloseButton: document.getElementById("holidayNoticeCloseButton"),
   stopButtons: [...document.querySelectorAll("[data-stop]")],
   modeButtons: [...document.querySelectorAll("[data-query-mode]")],
 };
@@ -171,6 +176,7 @@ initializeEmailJs();
 render();
 renderClock();
 initializeEvents();
+initializeHolidayNotice();
 initializeServiceWorker();
 initializeInstallPrompt();
 initializeAnalytics();
@@ -278,6 +284,45 @@ function initializeServiceWorker() {
     .catch(() => {});
 }
 
+function initializeHolidayNotice() {
+  if (!elements.holidayNoticeDialog || !isWithinHolidayNoticeWindow()) {
+    return;
+  }
+
+  const closeNotice = () => {
+    elements.holidayNoticeDialog.hidden = true;
+  };
+
+  elements.holidayNoticeConfirmButton.addEventListener("click", closeNotice);
+  elements.holidayNoticeCloseButton.addEventListener("click", closeNotice);
+  elements.holidayNoticeDialog.addEventListener("click", (event) => {
+    if (event.target === elements.holidayNoticeDialog) {
+      closeNotice();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !elements.holidayNoticeDialog.hidden) {
+      closeNotice();
+    }
+  });
+
+  window.setTimeout(() => {
+    elements.holidayNoticeDialog.hidden = false;
+    elements.holidayNoticeConfirmButton.focus();
+  }, 0);
+}
+
+function isWithinHolidayNoticeWindow(date = new Date()) {
+  const start = parseLocalDate(HOLIDAY_NOTICE_START_DATE);
+  const endExclusive = parseLocalDate(HOLIDAY_NOTICE_END_EXCLUSIVE_DATE);
+  return date >= start && date < endExclusive;
+}
+
+function parseLocalDate(dateString) {
+  const [year, month, day] = dateString.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
 function initializeInstallPrompt() {
   if (!elements.installDialog) {
     return;
@@ -312,7 +357,7 @@ function initializeInstallPrompt() {
       return;
     }
 
-    if (shouldShowInstallPrompt() && !elements.installDialog.hidden) {
+    if (shouldShowInstallPrompt() && !elements.installDialog.hidden && !hasOpenHolidayNotice()) {
       showInstallPrompt("native");
     }
   });
@@ -324,12 +369,16 @@ function initializeInstallPrompt() {
   });
 
   window.setTimeout(() => {
-    if (!shouldShowInstallPrompt() || !hasInstallPromptVisitThreshold() || isStandaloneMode() || !elements.installDialog.hidden) {
+    if (!shouldShowInstallPrompt() || !hasInstallPromptVisitThreshold() || isStandaloneMode() || !elements.installDialog.hidden || hasOpenHolidayNotice()) {
       return;
     }
 
     showInstallPrompt(getInitialInstallPromptMode());
   }, 0);
+}
+
+function hasOpenHolidayNotice() {
+  return Boolean(elements.holidayNoticeDialog && !elements.holidayNoticeDialog.hidden);
 }
 
 function isStandaloneMode() {
