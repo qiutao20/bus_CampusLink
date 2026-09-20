@@ -15,7 +15,7 @@ const HOLIDAY_NOTICE_START_DATE = "2026-08-03";
 const HOLIDAY_NOTICE_END_EXCLUSIVE_DATE = "2026-08-29";
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
 const ANALYTICS_USER_COOKIE_NAME = "campus_link_user_id_v1";
-const APP_VERSION = "v29-holiday-notice";
+const APP_VERSION = "v30-statutory-holidays";
 const volatileStorage = new Map();
 let refreshedByServiceWorker = false;
 let analyticsMemoryUserId = "";
@@ -36,10 +36,35 @@ const COLLEGE_SHUTTLE_LABELS = ["气海班车", "系统班车", "理学院班车
 const EXPRESS_BADGE_HTML = '<span class="express-label">（快车）</span>';
 
 const DAY_PROFILES = {
+  holiday: { key: "holiday", label: "法定节假日 · 全部班车停运" },
+  makeup: { key: "monThu", label: "调休上班 · 按周一运行表" },
   monThu: { key: "monThu", label: "周一至周四运行表" },
   friday: { key: "friday", label: "周五运行表" },
   saturday: { key: "saturday", label: "周六运行表" },
   sunday: { key: "sunday", label: "周日运行表" },
+};
+
+// 国办发明电〔2025〕7号，包含连休日期，不能仅按节日当天停运。
+// https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/202511/t20251104_4258838.html
+const HOLIDAY_CALENDARS = {
+  2026: {
+    status: "official",
+    holidays: [
+      ["2026-01-01", "2026-01-03"],
+      ["2026-02-15", "2026-02-23"],
+      ["2026-04-04", "2026-04-06"],
+      ["2026-05-01", "2026-05-05"],
+      ["2026-06-19", "2026-06-21"],
+      ["2026-09-25", "2026-09-27"],
+      ["2026-10-01", "2026-10-07"],
+    ],
+    makeupWorkdays: [
+      "2026-01-04", "2026-02-14", "2026-02-28",
+      "2026-05-09", "2026-09-20", "2026-10-10",
+    ],
+  },
+  // 截至 2026-09-20 未查到官方年度通知，不填入预测放假或调休日期。
+  2027: { status: "pending", holidays: [], makeupWorkdays: [] },
 };
 
 function createService(lineLabel, dayProfile, originStop, destinationStop, departures, note = "") {
@@ -1017,6 +1042,33 @@ async function trackAnalytics(type, payload) {
 }
 
 function resolveDayProfile(date) {
+  const calendarDay = resolveCalendarDay(date);
+  if (calendarDay === "holiday") {
+    return DAY_PROFILES.holiday;
+  }
+  if (calendarDay === "makeup") {
+    return DAY_PROFILES.makeup;
+  }
+  const profile = resolveRegularDayProfile(date);
+  if (calendarDay === "unknown") {
+    return { ...profile, label: `${profile.label} · ${date.getFullYear()}年节假日安排待更新，仅供参考` };
+  }
+  return profile;
+}
+
+function resolveCalendarDay(date) {
+  const calendar = HOLIDAY_CALENDARS[date.getFullYear()];
+  if (!calendar || calendar.status !== "official") {
+    return "unknown";
+  }
+  const dateKey = formatDateTimeLocal(date).slice(0, 10);
+  if (calendar.holidays.some(([start, end]) => dateKey >= start && dateKey <= end)) {
+    return "holiday";
+  }
+  return calendar.makeupWorkdays.includes(dateKey) ? "makeup" : "regular";
+}
+
+function resolveRegularDayProfile(date) {
   const day = date.getDay();
 
   if (day === 0) {
@@ -1032,12 +1084,16 @@ function resolveDayProfile(date) {
 }
 
 function isWeekday(date) {
+  const calendarDay = resolveCalendarDay(date);
+  if (calendarDay === "holiday") return false;
+  if (calendarDay === "makeup") return true;
   const day = date.getDay();
   return day >= 1 && day <= 5;
 }
 
 function getServicesForDate(date, stopId) {
   const profile = resolveDayProfile(date);
+  if (profile.key === "holiday") return [];
 
   return SERVICES
     .filter((service) => service.originStop === stopId)
@@ -1069,7 +1125,9 @@ function buildTrip(service, departure, date) {
     routeLabel: service.routeLabel,
     departureTime: departure,
     boardingDate: buildDateAtTime(date, departure),
-    note: service.note,
+    note: resolveCalendarDay(date) === "unknown"
+      ? `${date.getFullYear()}年节假日安排待更新，班次仅供参考。${service.note}`
+      : service.note,
   };
 }
 
