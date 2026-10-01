@@ -15,7 +15,7 @@ const HOLIDAY_NOTICE_START_DATE = "2026-08-03";
 const HOLIDAY_NOTICE_END_EXCLUSIVE_DATE = "2026-08-29";
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
 const ANALYTICS_USER_COOKIE_NAME = "campus_link_user_id_v1";
-const APP_VERSION = "v32-route-two";
+const APP_VERSION = "v33-garden-shared-trips";
 const volatileStorage = new Map();
 let refreshedByServiceWorker = false;
 let analyticsMemoryUserId = "";
@@ -1118,7 +1118,8 @@ function getServicesForDate(date, stopId) {
 
   return SERVICES
     .filter((service) => service.originStop === (STOPS[stopId].originStop || stopId)
-      && service.destinationStop === STOPS[stopId].destinationStop)
+      && (service.destinationStop === STOPS[stopId].destinationStop
+        || (stopId === "threeGarden" && service.destinationStop === "one")))
     .filter((service) => service.dayProfile === profile.key || (service.dayProfile === "weekday" && isWeekday(date)));
 }
 
@@ -1366,6 +1367,12 @@ function setPendingQueryStatus() {
   state.lastQuery = null;
 }
 
+function renderGardenDriverReminder(trip, stopId) {
+  return stopId === "threeGarden" && !["2号线", "8号线"].includes(trip.lineLabel)
+    ? '<strong class="driver-reminder">乘车时请提醒司机科大佳园有下</strong>'
+    : "";
+}
+
 function renderMainTrip(queryDate, stopId) {
   const trips = state.lastQuery?.trips || getUpcomingTrips(queryDate, stopId, 6);
   const nextTrip = trips[0];
@@ -1387,12 +1394,12 @@ function renderMainTrip(queryDate, stopId) {
 
   elements.nextDayLabel.textContent = getReferenceDayLabel(nextTrip.boardingDate, queryDate);
   elements.nextTime.innerHTML = formatTripTime(nextTrip.boardingDate, nextTrip);
-  elements.nextLineLabel.textContent = `${nextTrip.lineLabel} · ${nextTrip.routeLabel}`;
+  elements.nextLineLabel.innerHTML = `${nextTrip.lineLabel} · ${nextTrip.routeLabel}${renderGardenDriverReminder(nextTrip, stopId)}`;
   elements.waitText.innerHTML = `${describeWait(queryDate, nextTrip.boardingDate)} · ${STOPS[stopId].label} ${formatTripTime(nextTrip.boardingDate, nextTrip)} 发车`;
   elements.tripMeta.hidden = false;
   elements.tripMeta.textContent = nextTrip.note || "按来源时刻表显示。";
   elements.secondaryTrip.innerHTML = secondTrip
-    ? `再下一班：${secondTrip.lineLabel} · ${formatTripShortDateTime(secondTrip.boardingDate, secondTrip)}`
+    ? `再下一班：${secondTrip.lineLabel} · ${formatTripShortDateTime(secondTrip.boardingDate, secondTrip)}${renderGardenDriverReminder(secondTrip, stopId)}`
     : "当前筛选下暂无再下一班。";
   configureRideChoiceButton(elements.nextRideChoiceButton, 0, state.lastQuery, "我准备坐这班");
 }
@@ -1461,7 +1468,7 @@ function renderTimeline(queryDate, stopId) {
         <span class="timeline-time">${formatTripTime(trip.boardingDate, trip)}</span>
         <span class="timeline-day">${getReferenceDayLabel(trip.boardingDate, queryDate)}</span>
       </div>
-      <p class="timeline-line">${trip.lineLabel} · ${trip.routeLabel}</p>
+      <p class="timeline-line">${trip.lineLabel} · ${trip.routeLabel}${renderGardenDriverReminder(trip, stopId)}</p>
       <p class="timeline-wait">${describeWait(queryDate, trip.boardingDate)} · ${formatShortDateTime(trip.boardingDate)}</p>
       <p class="timeline-meta">${trip.note || "按来源时刻表显示。"}</p>
     `;
