@@ -15,7 +15,7 @@ const HOLIDAY_NOTICE_START_DATE = "2026-08-03";
 const HOLIDAY_NOTICE_END_EXCLUSIVE_DATE = "2026-08-29";
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
 const ANALYTICS_USER_COOKIE_NAME = "campus_link_user_id_v1";
-const APP_VERSION = "v35-clean-trip-notes";
+const APP_VERSION = "v36-route-two-saturday";
 const volatileStorage = new Map();
 let refreshedByServiceWorker = false;
 let analyticsMemoryUserId = "";
@@ -107,6 +107,7 @@ function getDefaultServiceNote(lineLabel, originStop) {
 
 const SERVICES = [
   createService("2号线", "weekday", "garden", "three", ["07:05", "07:20", "14:00"]),
+  createService("2号线", "saturday", "garden", "three", ["07:23"]),
   createService("2号线", "weekday", "three", "garden", ["12:05", "17:35"]),
   createService("8号线", "monThu", "one", "three", [
     "07:10", "07:20", "07:30", "09:20", "09:30", "11:25",

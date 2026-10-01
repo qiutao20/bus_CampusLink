@@ -104,7 +104,7 @@ test("route two matches the supplied departures and separates the two destinatio
     }
     assert.ok(context.buildTripsForDate(date(day), "three").every((trip) => trip.destinationStop === "one" && trip.lineLabel !== "2号线"));
   }
-  for (const day of ["2026-09-19", "2026-09-13", "2026-10-01"]) {
+  for (const day of ["2026-09-13", "2026-10-01"]) {
     for (const stop of ["garden", "threeGarden"]) assert.equal(context.buildTripsForDate(date(day), stop).filter((trip) => trip.lineLabel === "2号线").length, 0);
   }
 });
@@ -122,4 +122,17 @@ test("garden-bound selection includes all trips towards campus one plus route tw
       for (const stop of ["one", "three", "garden"]) assert.equal(context.renderGardenDriverReminder(trip, stop), "");
     }
   }
+});
+
+test("Saturday route two departs garden at 07:23, respecting holidays and makeup days", () => {
+  const trips = context.buildTripsForDate(date("2026-09-19"), "garden");
+  assert.equal(trips.length, 1);
+  assert.equal(trips[0].lineLabel, "2号线");
+  assert.equal(trips[0].departureTime, "07:23");
+  assert.equal(trips[0].destinationStop, "three");
+  assert.equal(context.getUpcomingTrips(new Date("2026-09-19T07:23:00"), "garden").length, 1);
+  assert.equal(context.getUpcomingTrips(new Date("2026-09-19T07:24:00"), "garden").length, 0);
+  assert.equal(context.buildTripsForDate(date("2026-10-03"), "garden").length, 0);
+  assert.deepEqual(Array.from(context.buildTripsForDate(date("2026-10-10"), "garden"), (trip) => trip.departureTime), ["07:05", "07:20", "14:00"]);
+  assert.equal(context.buildTripsForDate(date("2026-09-19"), "threeGarden").filter((trip) => trip.lineLabel === "2号线").length, 0);
 });
