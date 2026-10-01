@@ -13,7 +13,7 @@ vm.runInContext(
   context,
 );
 const date = (value) => new Date(`${value}T00:00:00`);
-const stops = ["one", "three"];
+const stops = ["one", "three", "garden", "threeGarden"];
 const holidayRanges = [
   ["2026-01-01", 3], ["2026-02-15", 9], ["2026-04-04", 3],
   ["2026-05-01", 5], ["2026-06-19", 3], ["2026-09-25", 3], ["2026-10-01", 7],
@@ -50,25 +50,61 @@ test("ordinary weekday and weekend schedules are preserved", () => {
   ]) {
     assert.equal(context.resolveDayProfile(date(value)).key, key);
     assert.equal(context.isWeekday(date(value)), weekday);
-    for (const stop of stops) assert.ok(context.buildTripsForDate(date(value), stop).length > 0);
+    for (const stop of ["one", "three"]) assert.ok(context.buildTripsForDate(date(value), stop).length > 0);
   }
 });
 
-test("upcoming trips skip holidays and resume on the correct day", () => {
+test("holiday queries do not return trips from a later date", () => {
   for (const stop of stops) {
-    for (const [query, expected] of [["2026-02-15", "2026-02-24"], ["2026-09-25", "2026-09-28"], ["2026-10-01", "2026-10-08"]]) {
-      const trips = context.getUpcomingTrips(date(query), stop);
-      assert.equal(trips.length, 6);
-      assert.equal(context.formatDateTimeLocal(trips[0].boardingDate).slice(0, 10), expected);
-      assert.ok(trips.every((trip) => context.resolveCalendarDay(trip.boardingDate) !== "holiday"));
+    for (const query of ["2026-02-15", "2026-09-25", "2026-10-01"]) {
+      assert.equal(context.getUpcomingTrips(date(query), stop).length, 0);
     }
   }
 });
 
-test("2027 is explicitly pending, including results crossing the year boundary", () => {
+test("queries stop at midnight and include departures at the query time", () => {
+  for (const stop of stops) {
+    const dayTrips = context.buildTripsForDate(date("2026-09-21"), stop);
+    const last = dayTrips[dayTrips.length - 1];
+    const trips = context.getUpcomingTrips(last.boardingDate, stop);
+    assert.ok(trips.length > 0);
+    assert.ok(trips.every((trip) => trip.boardingDate.getTime() === last.boardingDate.getTime()));
+    assert.equal(context.getUpcomingTrips(new Date(last.boardingDate.getTime() + 1), stop).length, 0);
+    assert.equal(context.getUpcomingTrips(new Date("2026-12-31T23:59:00"), stop).length, 0);
+  }
+});
+
+test("manual queries can retrieve another date without spilling into subsequent days", () => {
+  for (const stop of stops) {
+    const query = new Date("2026-10-08T09:00:00");
+    const trips = context.getUpcomingTrips(query, stop);
+    assert.ok(trips.length > 0);
+    assert.ok(trips.every((trip) => trip.boardingDate >= query));
+    assert.ok(trips.every((trip) => context.formatDateTimeLocal(trip.boardingDate).slice(0, 10) === "2026-10-08"));
+  }
+});
+
+test("2027 is explicitly pending when manually queried", () => {
   assert.equal(context.resolveCalendarDay(date("2027-01-01")), "unknown");
   assert.match(context.resolveDayProfile(date("2027-01-01")).label, /2027年节假日安排待更新/);
-  const trips = context.getUpcomingTrips(new Date("2026-12-31T23:59:00"), "one");
+  const trips = context.getUpcomingTrips(date("2027-01-01"), "one");
   assert.ok(trips.length > 0);
   assert.ok(trips.every((trip) => /2027年节假日安排待更新/.test(trip.note)));
+});
+
+test("route two matches the supplied departures and separates the two destinations", () => {
+  for (const day of ["2026-09-21", "2026-09-18", "2026-10-10"]) {
+    for (const [stop, times, origin, destination] of [
+      ["garden", ["07:05", "07:20", "14:00"], "garden", "three"],
+      ["threeGarden", ["12:05", "17:35"], "three", "garden"],
+    ]) {
+      const trips = context.buildTripsForDate(date(day), stop);
+      assert.deepEqual(Array.from(trips, (trip) => trip.departureTime), times);
+      assert.ok(trips.every((trip) => trip.lineLabel === "2号线" && trip.originStop === origin && trip.destinationStop === destination));
+    }
+    assert.ok(context.buildTripsForDate(date(day), "three").every((trip) => trip.destinationStop === "one" && trip.lineLabel !== "2号线"));
+  }
+  for (const day of ["2026-09-19", "2026-09-13", "2026-10-01"]) {
+    for (const stop of ["garden", "threeGarden"]) assert.equal(context.buildTripsForDate(date(day), stop).length, 0);
+  }
 });

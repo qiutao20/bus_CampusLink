@@ -15,7 +15,7 @@ const HOLIDAY_NOTICE_START_DATE = "2026-08-03";
 const HOLIDAY_NOTICE_END_EXCLUSIVE_DATE = "2026-08-29";
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
 const ANALYTICS_USER_COOKIE_NAME = "campus_link_user_id_v1";
-const APP_VERSION = "v30-statutory-holidays";
+const APP_VERSION = "v32-route-two";
 const volatileStorage = new Map();
 let refreshedByServiceWorker = false;
 let analyticsMemoryUserId = "";
@@ -25,12 +25,31 @@ const STOPS = {
   one: {
     id: "one",
     label: "一号院",
+    destinationStop: "three",
   },
   three: {
     id: "three",
     label: "三号院",
+    selectionLabel: "三号院（去往一号院）",
+    destinationStop: "one",
+  },
+  garden: {
+    id: "garden",
+    label: "科大佳园",
+    destinationStop: "three",
+  },
+  threeGarden: {
+    id: "threeGarden",
+    label: "三号院",
+    selectionLabel: "三号院（去往科大佳园）",
+    originStop: "three",
+    destinationStop: "garden",
   },
 };
+
+function getStopSelectionLabel(stopId) {
+  return STOPS[stopId].selectionLabel || STOPS[stopId].label;
+}
 
 const COLLEGE_SHUTTLE_LABELS = ["气海班车", "系统班车", "理学院班车", "空天班车"];
 const EXPRESS_BADGE_HTML = '<span class="express-label">（快车）</span>';
@@ -88,6 +107,8 @@ function getDefaultServiceNote(lineLabel, originStop) {
 }
 
 const SERVICES = [
+  createService("2号线", "weekday", "garden", "three", ["07:05", "07:20", "14:00"]),
+  createService("2号线", "weekday", "three", "garden", ["12:05", "17:35"]),
   createService("8号线", "monThu", "one", "three", [
     "07:10", "07:20", "07:30", "09:20", "09:30", "11:25",
     "13:50", "14:00", "15:30", "16:25", "18:55", "21:00",
@@ -947,7 +968,7 @@ async function handleFeedbackSubmit(event) {
       reply_to: contact,
       submitted_at: formatDateTimeLabel(new Date()),
       page_url: window.location.href,
-      selected_stop: STOPS[state.selectedStop].label,
+      selected_stop: getStopSelectionLabel(state.selectedStop),
       query_mode: state.queryMode === "manual" ? "手动时间" : "现在出发",
       query_time: elements.queryReferenceText.textContent,
     });
@@ -961,12 +982,12 @@ async function handleFeedbackSubmit(event) {
 }
 
 function buildDemandPayload(queryId, queryDate, stopId, nextTrip) {
-  const destinationStop = nextTrip?.destinationStop || (stopId === "one" ? "three" : "one");
+  const destinationStop = nextTrip?.destinationStop || STOPS[stopId].destinationStop;
 
   return {
     queryId,
     originStop: stopId,
-    originLabel: STOPS[stopId].label,
+    originLabel: getStopSelectionLabel(stopId),
     destinationStop,
     destinationLabel: STOPS[destinationStop].label,
     queryDateTime: queryDate.toISOString(),
@@ -986,7 +1007,7 @@ function buildRideChoicePayload(query, selectedTrip) {
   return {
     queryId: query.queryId,
     originStop: query.stopId,
-    originLabel: STOPS[query.stopId].label,
+    originLabel: getStopSelectionLabel(query.stopId),
     destinationStop: selectedTrip.destinationStop,
     destinationLabel: STOPS[selectedTrip.destinationStop].label,
     queryDateTime: query.date.toISOString(),
@@ -1096,7 +1117,8 @@ function getServicesForDate(date, stopId) {
   if (profile.key === "holiday") return [];
 
   return SERVICES
-    .filter((service) => service.originStop === stopId)
+    .filter((service) => service.originStop === (STOPS[stopId].originStop || stopId)
+      && service.destinationStop === STOPS[stopId].destinationStop)
     .filter((service) => service.dayProfile === profile.key || (service.dayProfile === "weekday" && isWeekday(date)));
 }
 
@@ -1137,17 +1159,9 @@ function buildTripsForDate(date, stopId) {
     .sort((left, right) => left.boardingDate - right.boardingDate || left.lineLabel.localeCompare(right.lineLabel, "zh-CN"));
 }
 
-function getUpcomingTrips(queryDate, stopId, count = 6, horizonDays = 14) {
-  const trips = [];
-  const firstDay = startOfDay(queryDate);
-
-  for (let offset = 0; offset < horizonDays; offset += 1) {
-    trips.push(...buildTripsForDate(addDays(firstDay, offset), stopId));
-  }
-
-  return trips
+function getUpcomingTrips(queryDate, stopId, count = 6) {
+  return buildTripsForDate(queryDate, stopId)
     .filter((trip) => trip.boardingDate >= queryDate)
-    .sort((left, right) => left.boardingDate - right.boardingDate || left.lineLabel.localeCompare(right.lineLabel, "zh-CN"))
     .slice(0, count);
 }
 
@@ -1332,7 +1346,7 @@ function renderToggle() {
 }
 
 function renderEmptyResult() {
-  elements.selectedStopLabel.textContent = `${STOPS[state.selectedStop].label}待查询`;
+  elements.selectedStopLabel.textContent = `${getStopSelectionLabel(state.selectedStop)}待查询`;
   elements.nextDayLabel.textContent = "--";
   elements.nextTime.textContent = "--:--";
   elements.nextLineLabel.textContent = "选择从哪上车和时间后点击查询";
@@ -1357,13 +1371,13 @@ function renderMainTrip(queryDate, stopId) {
   const nextTrip = trips[0];
   const secondTrip = trips[1];
 
-  elements.selectedStopLabel.textContent = `${STOPS[stopId].label}最近一班`;
+  elements.selectedStopLabel.textContent = `${getStopSelectionLabel(stopId)}最近一班`;
 
   if (!nextTrip) {
     elements.nextDayLabel.textContent = "--";
     elements.nextTime.textContent = "--:--";
-    elements.nextLineLabel.textContent = "未来 14 天没有匹配班次";
-    elements.waitText.textContent = "请切换从哪上车或调整查询时间。";
+    elements.nextLineLabel.textContent = "查询当天已无可乘班次";
+    elements.waitText.textContent = "可通过手动时间查询其他日期的班次。";
     elements.tripMeta.hidden = true;
     elements.tripMeta.textContent = "";
     elements.secondaryTrip.textContent = "";
@@ -1432,7 +1446,7 @@ function renderTimeline(queryDate, stopId) {
   if (!trips.length) {
     const empty = document.createElement("p");
     empty.className = "timeline-note";
-    empty.textContent = "未来 14 天没有匹配班次。";
+    empty.textContent = "查询当天已无可乘班次。";
     elements.timeline.appendChild(empty);
     elements.timelineNote.textContent = "";
     return;
