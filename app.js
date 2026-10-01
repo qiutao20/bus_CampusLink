@@ -15,7 +15,7 @@ const HOLIDAY_NOTICE_START_DATE = "2026-08-03";
 const HOLIDAY_NOTICE_END_EXCLUSIVE_DATE = "2026-08-29";
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
 const ANALYTICS_USER_COOKIE_NAME = "campus_link_user_id_v1";
-const APP_VERSION = "v34-manual-24-hour";
+const APP_VERSION = "v35-clean-trip-notes";
 const volatileStorage = new Map();
 let refreshedByServiceWorker = false;
 let analyticsMemoryUserId = "";
@@ -1356,8 +1356,8 @@ function renderMainTrip(queryDate, stopId) {
   elements.nextTime.innerHTML = formatTripTime(nextTrip.boardingDate, nextTrip);
   elements.nextLineLabel.innerHTML = `${nextTrip.lineLabel} · ${nextTrip.routeLabel}${renderGardenDriverReminder(nextTrip, stopId)}`;
   elements.waitText.innerHTML = `${describeWait(queryDate, nextTrip.boardingDate)} · ${STOPS[stopId].label} ${formatTripTime(nextTrip.boardingDate, nextTrip)} 发车`;
-  elements.tripMeta.hidden = false;
-  elements.tripMeta.textContent = nextTrip.note || "按来源时刻表显示。";
+  elements.tripMeta.hidden = !nextTrip.note;
+  elements.tripMeta.textContent = nextTrip.note || "";
   elements.secondaryTrip.innerHTML = secondTrip
     ? `再下一班：${secondTrip.lineLabel} · ${formatTripShortDateTime(secondTrip.boardingDate, secondTrip)}${renderGardenDriverReminder(secondTrip, stopId)}`
     : "当前筛选下暂无再下一班。";
@@ -1387,7 +1387,7 @@ function renderTimeline(queryDate, stopId) {
       </div>
       <p class="timeline-line">${trip.lineLabel} · ${trip.routeLabel}${renderGardenDriverReminder(trip, stopId)}</p>
       <p class="timeline-wait">${describeWait(queryDate, trip.boardingDate)} · ${formatShortDateTime(trip.boardingDate)}</p>
-      <p class="timeline-meta">${trip.note || "按来源时刻表显示。"}</p>
+      ${trip.note ? `<p class="timeline-meta">${trip.note}</p>` : ""}
     `;
     elements.timeline.appendChild(item);
   });
