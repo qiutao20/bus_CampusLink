@@ -37,10 +37,16 @@
           </div>
         </div>
 
-        <label class="manual-field is-hidden" id="manualField">
-          <span class="field-label">查询时间</span>
-          <input class="time-input" id="queryDateTime" type="datetime-local" disabled>
-        </label>
+        <div class="manual-field is-hidden" id="manualField">
+          <span class="field-label">查询时间（24小时制）</span>
+          <div class="manual-time-controls">
+            <input class="time-input" id="queryDate" type="date" aria-label="查询日期" disabled>
+            <select class="time-input" id="queryHour" aria-label="小时（00至23）" disabled></select>
+            <span aria-hidden="true">:</span>
+            <select class="time-input" id="queryMinute" aria-label="分钟" disabled></select>
+          </div>
+          <input id="queryDateTime" type="hidden">
+        </div>
 
         <div class="top-stop-field">
           <span class="field-label">从哪上车</span>
@@ -66,11 +72,6 @@
         <span class="query-reference" id="queryReferenceText">待查询</span>
       </div>
 
-      <p class="ride-choice-prompt" id="rideChoicePrompt" hidden>
-        <strong class="ride-choice-prompt-title">请选择本次准备乘坐的班次</strong>
-        <span class="ride-choice-prompt-copy">您的选择将用于分析实际乘车需求，帮助优化班车运行安排。</span>
-      </p>
-      <p class="ride-choice-status" id="rideChoiceStatus" aria-live="polite" hidden>点击班次即可提交，之后仍可改选。</p>
 
       <article class="next-card" id="nextCard">
         <div class="next-top">
@@ -83,9 +84,6 @@
         <p class="wait-text" id="waitText">查询后会显示最近一班。</p>
         <p class="trip-meta" id="tripMeta" hidden></p>
         <p class="secondary-trip" id="secondaryTrip"></p>
-        <button class="trip-choice-action trip-choice-action-primary" id="nextRideChoiceButton" data-ride-choice-index="0" type="button" hidden>
-          我准备坐这班
-        </button>
       </article>
     </section>
 

@@ -394,91 +394,6 @@ h3 {
   font-size: 0.94rem;
 }
 
-.ride-choice-prompt,
-.ride-choice-status {
-  margin: 12px 0 0;
-  color: var(--muted);
-  line-height: 1.6;
-}
-
-.ride-choice-prompt {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 14px 16px;
-  border: 2px solid var(--choice-alert);
-  border-left-width: 6px;
-  border-radius: var(--radius-md);
-  background: #fff1f0;
-  color: #b42318;
-  box-shadow: 0 8px 20px rgba(180, 35, 24, 0.18);
-}
-
-.ride-choice-prompt-title {
-  font-size: 1.02rem;
-  font-weight: 900;
-}
-
-.ride-choice-prompt-copy {
-  color: #7a271a;
-  font-size: 0.92rem;
-  font-weight: 700;
-}
-
-.ride-choice-status {
-  margin-top: 4px;
-  font-size: 0.92rem;
-}
-
-.trip-choice-action {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  min-width: 112px;
-  margin-top: 12px;
-  padding: 10px 16px;
-  border: 1px solid var(--danger);
-  border-radius: 999px;
-  background: var(--danger);
-  color: #fffaf3;
-  font: inherit;
-  font-size: 0.9rem;
-  font-weight: 800;
-  cursor: pointer;
-  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
-}
-
-.trip-choice-action-primary {
-  width: 100%;
-  min-height: 46px;
-  border-radius: var(--radius-md);
-  background: var(--danger);
-  color: #fffaf3;
-}
-
-.trip-choice-action:hover {
-  border-color: var(--danger);
-  transform: translateY(-1px);
-}
-
-.trip-choice-action:focus-visible {
-  outline: 3px solid rgba(167, 72, 40, 0.3);
-  outline-offset: 2px;
-}
-
-.trip-choice-action.is-selected,
-.trip-choice-action.is-pending {
-  border-color: var(--danger);
-  background: var(--danger);
-  color: #fffaf3;
-}
-
-.trip-choice-action:disabled {
-  cursor: wait;
-  opacity: 0.72;
-  transform: none;
-}
-
 .query-submit-button {
   display: block;
   width: min(100%, 340px);
@@ -1020,10 +935,6 @@ h3 {
     white-space: nowrap;
   }
 
-  .timeline-item .trip-choice-action {
-    width: 100%;
-  }
-
   .stats-controls,
   .stats-management-grid,
   .stats-export-grid,
@@ -1065,4 +976,16 @@ h3 {
   font-size: 0.95rem;
   font-weight: 800;
   line-height: 1.5;
+}
+
+.manual-time-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 70px auto 70px;
+  align-items: center;
+  gap: 6px;
+}
+
+.manual-time-controls .time-input {
+  min-width: 0;
+  padding: 12px 6px;
 }

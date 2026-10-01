@@ -15,11 +15,10 @@ const HOLIDAY_NOTICE_START_DATE = "2026-08-03";
 const HOLIDAY_NOTICE_END_EXCLUSIVE_DATE = "2026-08-29";
 const ANALYTICS_ENDPOINT = window.CAMPUS_LINK_ANALYTICS_ENDPOINT || "./api/analytics";
 const ANALYTICS_USER_COOKIE_NAME = "campus_link_user_id_v1";
-const APP_VERSION = "v33-garden-shared-trips";
+const APP_VERSION = "v34-manual-24-hour";
 const volatileStorage = new Map();
 let refreshedByServiceWorker = false;
 let analyticsMemoryUserId = "";
-const rideChoiceEnabled = true;
 
 const STOPS = {
   one: {
@@ -173,6 +172,9 @@ const elements = {
   activeScheduleLabel: document.getElementById("activeScheduleLabel"),
   queryReferenceText: document.getElementById("queryReferenceText"),
   queryDateTime: document.getElementById("queryDateTime"),
+  queryDate: document.getElementById("queryDate"),
+  queryHour: document.getElementById("queryHour"),
+  queryMinute: document.getElementById("queryMinute"),
   manualField: document.getElementById("manualField"),
   selectedStopLabel: document.getElementById("selectedStopLabel"),
   nextDayLabel: document.getElementById("nextDayLabel"),
@@ -183,10 +185,7 @@ const elements = {
   secondaryTrip: document.getElementById("secondaryTrip"),
   timeline: document.getElementById("timeline"),
   timelineNote: document.getElementById("timelineNote"),
-  rideChoicePrompt: document.getElementById("rideChoicePrompt"),
-  rideChoiceStatus: document.getElementById("rideChoiceStatus"),
   nextCard: document.getElementById("nextCard"),
-  nextRideChoiceButton: document.getElementById("nextRideChoiceButton"),
   querySubmit: document.getElementById("querySubmit"),
   visitCounter: document.getElementById("visitCounter"),
   feedbackForm: document.getElementById("feedbackForm"),
@@ -216,7 +215,8 @@ const state = {
   installPromptWaitTimer: null,
 };
 
-elements.queryDateTime.value = formatDateTimeLocal(new Date());
+initializeManualTimeControls();
+setManualQueryDate(new Date());
 
 initializeEmailJs();
 render();
@@ -276,11 +276,17 @@ function initializeEvents() {
     setPendingQueryStatus();
     render();
   };
-  elements.queryDateTime.addEventListener("input", handleDraftQueryTimeChange);
-  elements.queryDateTime.addEventListener("change", handleDraftQueryTimeChange);
+  [elements.queryDate, elements.queryHour, elements.queryMinute].forEach((input) => {
+    const updateManualTime = () => {
+      elements.queryDateTime.value = elements.queryDate.value
+        ? `${elements.queryDate.value}T${elements.queryHour.value}:${elements.queryMinute.value}`
+        : "";
+      handleDraftQueryTimeChange();
+    };
+    input.addEventListener("input", updateManualTime);
+    input.addEventListener("change", updateManualTime);
+  });
   elements.querySubmit.addEventListener("click", handleQuerySubmit);
-  elements.nextRideChoiceButton.addEventListener("click", handleRideChoiceClick);
-  elements.timeline.addEventListener("click", handleRideChoiceClick);
   elements.feedbackForm.addEventListener("submit", handleFeedbackSubmit);
 }
 
@@ -876,16 +882,13 @@ async function handleQuerySubmit(event) {
   const queryDate = getDraftQueryDate();
   const trips = getUpcomingTrips(queryDate, state.selectedStop, 6);
   const queryId = createAnalyticsEventId("q");
-  elements.queryDateTime.value = formatDateTimeLocal(queryDate);
+  setManualQueryDate(queryDate);
   state.lastQuery = {
     date: queryDate,
     mode: state.queryMode,
     stopId: state.selectedStop,
     queryId,
     trips,
-    selectedRideChoiceIndex: null,
-    pendingRideChoiceIndex: null,
-    rideChoiceStatus: "",
   };
   writeLocalStorageValue(STOP_STORAGE_KEY, state.selectedStop);
   render();
@@ -899,43 +902,6 @@ async function handleQuerySubmit(event) {
       block: "start",
     });
   });
-}
-
-async function handleRideChoiceClick(event) {
-  const button = event.target.closest("[data-ride-choice-index]");
-  if (!button || !state.lastQuery || state.lastQuery.pendingRideChoiceIndex !== null) {
-    return;
-  }
-
-  const choiceIndex = Number.parseInt(button.dataset.rideChoiceIndex, 10);
-  const query = state.lastQuery;
-  const selectedTrip = query.trips[choiceIndex];
-  if (!selectedTrip) {
-    return;
-  }
-
-  if (query.selectedRideChoiceIndex === choiceIndex) {
-    query.rideChoiceStatus = "saved";
-    render();
-    return;
-  }
-
-  query.pendingRideChoiceIndex = choiceIndex;
-  query.rideChoiceStatus = "saving";
-  render();
-
-  try {
-    await trackAnalytics("ride_choice", buildRideChoicePayload(query, selectedTrip));
-    query.selectedRideChoiceIndex = choiceIndex;
-    query.rideChoiceStatus = "saved";
-  } catch (error) {
-    query.rideChoiceStatus = "error";
-  } finally {
-    query.pendingRideChoiceIndex = null;
-    if (state.lastQuery === query) {
-      render();
-    }
-  }
 }
 
 async function handleFeedbackSubmit(event) {
@@ -1000,26 +966,6 @@ function buildDemandPayload(queryId, queryDate, stopId, nextTrip) {
       boardingDateTimeLocal: formatDateTimeLocal(nextTrip.boardingDate),
       note: nextTrip.note,
     } : null,
-  };
-}
-
-function buildRideChoicePayload(query, selectedTrip) {
-  return {
-    queryId: query.queryId,
-    originStop: query.stopId,
-    originLabel: getStopSelectionLabel(query.stopId),
-    destinationStop: selectedTrip.destinationStop,
-    destinationLabel: STOPS[selectedTrip.destinationStop].label,
-    queryDateTime: query.date.toISOString(),
-    queryDateTimeLocal: formatDateTimeLocal(query.date),
-    selectedTrip: {
-      lineLabel: selectedTrip.lineLabel,
-      departureTime: selectedTrip.departureTime,
-      boardingDateTime: selectedTrip.boardingDate.toISOString(),
-      boardingDateTimeLocal: formatDateTimeLocal(selectedTrip.boardingDate),
-      waitMinutes: Math.max(0, Math.round((selectedTrip.boardingDate - query.date) / 60000)),
-      note: selectedTrip.note,
-    },
   };
 }
 
@@ -1166,6 +1112,24 @@ function getUpcomingTrips(queryDate, stopId, count = 6) {
     .slice(0, count);
 }
 
+function initializeManualTimeControls() {
+  for (const [select, count] of [[elements.queryHour, 24], [elements.queryMinute, 60]]) {
+    for (let value = 0; value < count; value += 1) {
+      const option = document.createElement("option");
+      option.value = option.textContent = String(value).padStart(2, "0");
+      select.appendChild(option);
+    }
+  }
+}
+
+function setManualQueryDate(date) {
+  const value = formatDateTimeLocal(date);
+  elements.queryDateTime.value = value;
+  elements.queryDate.value = value.slice(0, 10);
+  elements.queryHour.value = value.slice(11, 13);
+  elements.queryMinute.value = value.slice(14, 16);
+}
+
 function getDraftQueryDate() {
   if (state.queryMode === "manual") {
     return parseDateTimeLocal(elements.queryDateTime.value) || new Date();
@@ -1305,7 +1269,6 @@ function render() {
   }
 
   renderMainTrip(state.lastQuery.date, state.lastQuery.stopId);
-  renderRideChoiceGuidance();
   renderTimeline(state.lastQuery.date, state.lastQuery.stopId);
 }
 
@@ -1317,7 +1280,9 @@ function renderQueryControls(queryDate, profile, queryControlsMatchResult) {
   });
 
   elements.manualField.classList.toggle("is-hidden", !isManual);
-  elements.queryDateTime.disabled = !isManual;
+  [elements.queryDate, elements.queryHour, elements.queryMinute].forEach((input) => {
+    input.disabled = !isManual;
+  });
   elements.activeScheduleLabel.textContent = profile.label;
   elements.queryReferenceText.textContent = queryControlsMatchResult
     ? `查询的出发时间：${formatDateTimeLabel(state.lastQuery.date)}`
@@ -1355,10 +1320,6 @@ function renderEmptyResult() {
   elements.tripMeta.hidden = true;
   elements.tripMeta.textContent = "";
   elements.secondaryTrip.textContent = "";
-  elements.rideChoicePrompt.hidden = true;
-  elements.rideChoiceStatus.hidden = true;
-  elements.rideChoiceStatus.textContent = "点击班次即可提交，之后仍可改选。";
-  elements.nextRideChoiceButton.hidden = true;
   elements.timeline.innerHTML = "";
   elements.timelineNote.textContent = "点击查询后显示后续班次。";
 }
@@ -1388,7 +1349,6 @@ function renderMainTrip(queryDate, stopId) {
     elements.tripMeta.hidden = true;
     elements.tripMeta.textContent = "";
     elements.secondaryTrip.textContent = "";
-    elements.nextRideChoiceButton.hidden = true;
     return;
   }
 
@@ -1401,48 +1361,6 @@ function renderMainTrip(queryDate, stopId) {
   elements.secondaryTrip.innerHTML = secondTrip
     ? `再下一班：${secondTrip.lineLabel} · ${formatTripShortDateTime(secondTrip.boardingDate, secondTrip)}${renderGardenDriverReminder(secondTrip, stopId)}`
     : "当前筛选下暂无再下一班。";
-  configureRideChoiceButton(elements.nextRideChoiceButton, 0, state.lastQuery, "我准备坐这班");
-}
-
-function renderRideChoiceGuidance() {
-  const query = state.lastQuery;
-  const trips = query?.trips || [];
-  const isVisible = rideChoiceEnabled && trips.length > 0;
-  elements.rideChoicePrompt.hidden = !isVisible;
-  elements.rideChoiceStatus.hidden = !isVisible;
-
-  if (!isVisible) {
-    return;
-  }
-
-  const selectedTrip = query.trips[query.selectedRideChoiceIndex];
-  if (query.rideChoiceStatus === "saving") {
-    elements.rideChoiceStatus.textContent = "正在记录您的选择…";
-  } else if (query.rideChoiceStatus === "saved" && selectedTrip) {
-    elements.rideChoiceStatus.textContent = `已记录：${formatShortDateTime(selectedTrip.boardingDate)} · ${selectedTrip.lineLabel}。计划有变可直接改选。`;
-  } else if (query.rideChoiceStatus === "error") {
-    elements.rideChoiceStatus.textContent = "提交失败，请检查网络后重新点击班次。";
-  } else {
-    elements.rideChoiceStatus.textContent = "点击班次即可提交，之后仍可改选。";
-  }
-}
-
-function configureRideChoiceButton(button, choiceIndex, query, defaultLabel = "我准备坐这班") {
-  const isVisible = rideChoiceEnabled && Boolean(query?.trips?.[choiceIndex]);
-  button.hidden = !isVisible;
-
-  if (!isVisible) {
-    return;
-  }
-
-  const isSelected = query.selectedRideChoiceIndex === choiceIndex;
-  const isPending = query.pendingRideChoiceIndex === choiceIndex;
-  button.dataset.rideChoiceIndex = String(choiceIndex);
-  button.disabled = query.pendingRideChoiceIndex !== null;
-  button.classList.toggle("is-selected", isSelected);
-  button.classList.toggle("is-pending", isPending);
-  button.setAttribute("aria-pressed", isSelected ? "true" : "false");
-  button.textContent = isPending ? "正在提交…" : isSelected ? "已选择这班" : defaultLabel;
 }
 
 function renderTimeline(queryDate, stopId) {
@@ -1459,8 +1377,7 @@ function renderTimeline(queryDate, stopId) {
     return;
   }
 
-  trips.slice(1).forEach((trip, index) => {
-    const choiceIndex = index + 1;
+  trips.slice(1).forEach((trip) => {
     const item = document.createElement("article");
     item.className = "timeline-item";
     item.innerHTML = `
@@ -1472,11 +1389,6 @@ function renderTimeline(queryDate, stopId) {
       <p class="timeline-wait">${describeWait(queryDate, trip.boardingDate)} · ${formatShortDateTime(trip.boardingDate)}</p>
       <p class="timeline-meta">${trip.note || "按来源时刻表显示。"}</p>
     `;
-    const choiceButton = document.createElement("button");
-    choiceButton.className = "trip-choice-action";
-    choiceButton.type = "button";
-    configureRideChoiceButton(choiceButton, choiceIndex, state.lastQuery);
-    item.appendChild(choiceButton);
     elements.timeline.appendChild(item);
   });
 
