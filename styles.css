@@ -72,12 +72,14 @@ textarea {
   color: var(--muted);
 }
 
-.hero-links {
-  display: flex;
-  justify-content: flex-end;
+.hero-intro {
+  display: contents;
 }
 
 .star-link {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -100,14 +102,26 @@ textarea {
 }
 
 .hero-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0 16px;
+  align-items: start;
 }
 
-.hero-head > div:first-child {
+.hero-head h1 {
+  grid-column: 1;
+  grid-row: 1;
   min-width: 0;
+}
+
+.hero-head .hero-copy {
+  grid-column: 1 / 3;
+  grid-row: 2;
+}
+
+.hero-head .clock-card {
+  grid-column: 3;
+  grid-row: 1 / 3;
 }
 
 h1,
@@ -937,8 +951,27 @@ h3 {
   }
 
   .hero-head {
-    gap: 12px;
-    align-items: flex-start;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+  }
+
+  .hero-head .hero-copy {
+    grid-column: 1;
+    margin-top: 0;
+  }
+
+  .hero-head .clock-card {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .star-link {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+    justify-self: center;
+    font-size: 0.7rem;
+    white-space: nowrap;
   }
 
   .clock-card {
