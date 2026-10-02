@@ -72,6 +72,33 @@ textarea {
   color: var(--muted);
 }
 
+.hero-links {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.star-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+  text-decoration: none;
+}
+
+.star-link:hover {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.star-link:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
 .hero-head {
   display: flex;
   justify-content: space-between;
