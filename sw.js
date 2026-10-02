@@ -1,4 +1,4 @@
-const CACHE_NAME = "campus-link-static-v40-mobile-stop-labels";
+const CACHE_NAME = "campus-link-static-v41-query-dividers";
 const STATIC_ASSETS = [
   "./",
   "./index.html",

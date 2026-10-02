@@ -184,6 +184,8 @@ h3 {
 
 .query-bar {
   margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(23, 63, 53, 0.09);
 }
 
 .query-mode,
@@ -248,6 +250,8 @@ h3 {
 
 .top-stop-field {
   margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(23, 63, 53, 0.09);
 }
 
 .top-time-field .field-label,
@@ -273,6 +277,24 @@ h3 {
 .top-time-field .mode-button,
 .top-stop-field .stop-button {
   padding: 12px 10px;
+}
+
+.top-stop-field .stop-toggle {
+  row-gap: 16px;
+}
+
+.top-stop-field .stop-button:nth-child(3) {
+  position: relative;
+}
+
+.top-stop-field .stop-button:nth-child(3)::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: -84px;
+  right: calc(-100% - 8px);
+  border-top: 1px solid rgba(23, 63, 53, 0.09);
+  pointer-events: none;
 }
 
 .result-panel-head {
