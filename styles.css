@@ -940,6 +940,17 @@ h3 {
 }
 
 @media (max-width: 640px) {
+  .top-stop-field .stop-button {
+    padding-inline: 6px;
+  }
+
+  .stop-direction {
+    display: block;
+    margin-top: 4px;
+    font-size: clamp(0.6rem, 2.6vw, 0.85rem);
+    line-height: 1.5;
+  }
+
   .hero,
   .panel {
     padding: 18px;

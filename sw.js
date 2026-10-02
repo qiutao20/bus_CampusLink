@@ -1,4 +1,4 @@
-const CACHE_NAME = "campus-link-static-v39-star-link-font";
+const CACHE_NAME = "campus-link-static-v40-mobile-stop-labels";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
