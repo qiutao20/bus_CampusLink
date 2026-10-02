@@ -84,7 +84,7 @@ textarea {
   align-items: center;
   min-height: 44px;
   color: var(--muted);
-  font-size: 0.88rem;
+  font-size: 1.005rem;
   line-height: 1.5;
   text-decoration: none;
 }
@@ -970,7 +970,7 @@ h3 {
     grid-row: 2;
     align-self: start;
     justify-self: center;
-    font-size: 0.7rem;
+    font-size: 0.825rem;
     white-space: nowrap;
   }
 
