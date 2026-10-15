@@ -1,4 +1,4 @@
-const CACHE_NAME = "campus-link-static-v44-header-copy";
+const CACHE_NAME = "campus-link-static-v45-github-star-copy";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
