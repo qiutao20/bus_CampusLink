@@ -1,4 +1,4 @@
-const CACHE_NAME = "campus-link-static-v41-query-dividers";
+const CACHE_NAME = "campus-link-static-v42-commute-nav";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
